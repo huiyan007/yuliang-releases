@@ -13,23 +13,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
-import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class UpdateManager {
-    static final String CURRENT_VERSION = "3.3.8";
+    static final String CURRENT_VERSION = "3.3.9";
     static final long MAX_APK_BYTES = 200L * 1024L * 1024L;
     private static final String REPOSITORY = "huiyan007/yuliang-releases";
     private static final String RELEASE_PAGE = "https://github.com/" + REPOSITORY + "/releases";
-    private static final String API_RELEASES = "https://api.github.com/repos/" + REPOSITORY + "/releases";
-    private static final int RELEASE_PAGE_SIZE = 30;
+    private static final String UPDATE_MANIFEST = "https://raw.githubusercontent.com/" + REPOSITORY
+        + "/android-updates/android-update.json";
 
     private final Activity activity;
     private final SharedPreferences prefs;
@@ -51,31 +49,21 @@ final class UpdateManager {
 
     JSONObject check() {
         try {
-            JSONObject selected = null;
-            String selectedVersion = null;
-            for (int page = 1; ; page++) {
-                HttpResult result = request(API_RELEASES + "?per_page=" + RELEASE_PAGE_SIZE + "&page=" + page,
-                    "application/vnd.github+json", 2 * 1024 * 1024);
-                JSONObject failure = transportFailure(result);
-                if (failure != null) return failure;
-                JSONArray releases = new JSONArray(result.body);
-                for (int i = 0; i < releases.length(); i++) {
-                    JSONObject release = releases.optJSONObject(i);
-                    if (release == null || release.optBoolean("draft") || release.optBoolean("prerelease")) continue;
-                    String tag = release.optString("tag_name", "").trim();
-                    String version = UpdatePolicy.releaseVersion(tag);
-                    if (version == null) continue;
-                    JSONObject apk = findAsset(release, "yuliang-android-v" + version + ".apk");
-                    if (UpdatePolicy.isNewerAndroidRelease(tag, apk != null, selectedVersion)) {
-                        selected = release;
-                        selectedVersion = version;
-                    }
-                }
-                if (releases.length() < RELEASE_PAGE_SIZE) break;
+            HttpResult result = request(UPDATE_MANIFEST, "application/json", 64 * 1024);
+            JSONObject failure = transportFailure(result);
+            if (failure != null) return failure;
+            JSONObject manifest = new JSONObject(result.body);
+            if (manifest.getInt("schema") != 1) return status("invalid", "更新清单格式不受支持。");
+            String version = manifest.getString("version");
+            if (UpdatePolicy.compareVersions(version, CURRENT_VERSION) <= 0) return status("current", "");
+            String notes = manifest.optString("notes", "");
+            long size = manifest.getLong("size");
+            String digest = manifest.getString("sha256");
+            if (size <= 0 || size > MAX_APK_BYTES || !UpdatePolicy.validSha256(digest)) {
+                return versionStatus("unverified", version, notes);
             }
-            if (selected == null) return status("no_release", "GitHub 上暂无可用的 Android 发布版。");
-            if (UpdatePolicy.compareVersions(selectedVersion, CURRENT_VERSION) <= 0) return status("current", "");
-            return checkAndroidAsset(selected, selectedVersion);
+            String url = RELEASE_PAGE + "/download/android-v" + version + "/yuliang-android-v" + version + ".apk";
+            return available(new Asset(version, url, size, digest.toUpperCase(Locale.ROOT)), notes);
         } catch (SocketTimeoutException error) {
             return status("network_failed", "GitHub 请求超时，请稍后重试。");
         } catch (IOException error) {
@@ -83,44 +71,6 @@ final class UpdateManager {
         } catch (Exception error) {
             return status("invalid", safeMessage(error));
         }
-    }
-
-    private static JSONObject findAsset(JSONObject release, String name) {
-        JSONArray assets = release.optJSONArray("assets");
-        if (assets == null) return null;
-        for (int i = 0; i < assets.length(); i++) {
-            JSONObject item = assets.optJSONObject(i);
-            if (item != null && name.equalsIgnoreCase(item.optString("name", ""))) return item;
-        }
-        return null;
-    }
-
-    private JSONObject checkAndroidAsset(JSONObject release, String version) throws Exception {
-        String tag = release.optString("tag_name", "").trim();
-        String notes = release.optString("body", "");
-        String apkName = "yuliang-android-v" + version + ".apk";
-        JSONObject apk = findAsset(release, apkName);
-        JSONObject checksum = findAsset(release, apkName + ".sha256");
-        if (checksum == null) checksum = findAsset(release, "yuliang-android-v" + version + ".sha256");
-        String url = apk.optString("browser_download_url", "");
-        long size = apk.optLong("size", -1);
-        if (!validAssetUrl(url, tag, apkName) || size <= 0 || size > MAX_APK_BYTES) {
-            return versionStatus("unverified", version, notes);
-        }
-        String digest = apk.optString("digest", "");
-        if (digest.toLowerCase(Locale.ROOT).startsWith("sha256:")) digest = digest.substring(7);
-        if (!UpdatePolicy.validSha256(digest) && checksum != null &&
-            validAssetUrl(checksum.optString("browser_download_url", ""), tag, checksum.optString("name"))) {
-            HttpResult checksumResult = request(checksum.optString("browser_download_url", ""), "text/plain", 4096);
-            JSONObject checksumFailure = transportFailure(checksumResult);
-            if (checksumFailure != null) return checksumFailure;
-            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(?i)\\b[0-9a-f]{64}\\b").matcher(checksumResult.body);
-            if (matcher.find()) digest = matcher.group();
-        }
-        if (!UpdatePolicy.validSha256(digest)) {
-            return versionStatus("unverified", version, notes);
-        }
-        return available(new Asset(version, url, size, digest.toUpperCase(Locale.ROOT)), notes);
     }
 
     private JSONObject available(Asset next, String notes) throws Exception {
@@ -349,20 +299,10 @@ final class UpdateManager {
     private static void validateHttpsHost(URL url) throws IOException {
         String host = url.getHost().toLowerCase(Locale.ROOT);
         if (!"https".equalsIgnoreCase(url.getProtocol()) || url.getPort() != -1 ||
-            !("github.com".equals(host) || "api.github.com".equals(host) ||
+            !("github.com".equals(host) || "raw.githubusercontent.com".equals(host) ||
               "release-assets.githubusercontent.com".equals(host) || "objects.githubusercontent.com".equals(host))) {
             throw new IOException("GitHub 发布地址无效。");
         }
-    }
-
-    private static boolean validAssetUrl(String value, String tag, String name) {
-        try {
-            URI uri = new URI(value);
-            String expected = "/" + REPOSITORY + "/releases/download/" + tag + "/" + name;
-            return "https".equalsIgnoreCase(uri.getScheme()) && "github.com".equalsIgnoreCase(uri.getHost()) &&
-                uri.getPort() == -1 && uri.getUserInfo() == null && uri.getQuery() == null &&
-                uri.getFragment() == null && expected.equalsIgnoreCase(uri.getPath());
-        } catch (Exception error) { return false; }
     }
 
     private static String readText(InputStream input, int maxBytes) throws IOException {
