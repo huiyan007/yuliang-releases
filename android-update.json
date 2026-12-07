@@ -1,7 +1,7 @@
 {
-  "notes": "# Android v3.3.11\n\n- 修复窄屏总览的待还金额超出卡片的问题。\n- 当金额缩放后仍放不下时，允许在卡片内换行，避免文字被裁切。\r\n",
-  "size": 522159,
-  "sha256": "48519112de901611a4ca45e883b33278181abeecbd504b52bec5cf7d1e96b4bd",
   "schema": 1,
-  "version": "3.3.11"
+  "sha256": "0b3c39e7181d9b8329ccdadf0cbab05f2fcf8de2a3e68ead4fcf39fa19497639",
+  "notes": "# Android v3.3.12\n\n修复图表数值提示在触摸结束后持续显示的问题。滑动期间仍显示数值，抬手后短暂停留并自动收起。\r\n",
+  "size": 522159,
+  "version": "3.3.12"
 }
