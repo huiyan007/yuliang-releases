@@ -1,7 +1,7 @@
 {
+  "notes": "# Android v3.3.11\n\n- 修复窄屏总览的待还金额超出卡片的问题。\n- 当金额缩放后仍放不下时，允许在卡片内换行，避免文字被裁切。\r\n",
+  "size": 522159,
+  "sha256": "48519112de901611a4ca45e883b33278181abeecbd504b52bec5cf7d1e96b4bd",
   "schema": 1,
-  "version": "3.3.10",
-  "notes": "# Android v3.3.10\n\n- 修复小屏总览的待办文字和收入页的大额金额溢出。\r\n",
-  "sha256": "b47f70f023ee4182eb61c244f154cd039ace4d25f5ffbb66a54fc558ade2f00e",
-  "size": 522159
+  "version": "3.3.11"
 }
