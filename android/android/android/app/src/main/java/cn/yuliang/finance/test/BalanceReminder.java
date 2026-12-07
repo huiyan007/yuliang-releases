@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -81,9 +82,14 @@ public final class BalanceReminder extends BroadcastReceiver {
         schedule(context);
     }
 
+    private static void createChannel(Context context) {
+        context.getSystemService(NotificationManager.class).createNotificationChannel(
+            new NotificationChannel(CHANNEL, "每日余额提醒", NotificationManager.IMPORTANCE_DEFAULT));
+    }
+
     private static void notify(Context context, String date) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "每日余额提醒", NotificationManager.IMPORTANCE_DEFAULT));
+        createChannel(context);
         Intent open = new Intent(context, MainActivity.class).putExtra(DATE_EXTRA, date)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap = PendingIntent.getActivity(context, 0, open,
@@ -108,13 +114,29 @@ public final class BalanceReminder extends BroadcastReceiver {
         @JavascriptInterface public void configure(boolean enabled, String time) {
             if (time == null || !time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) return;
             activity.runOnUiThread(() -> {
-                prefs(activity).edit().putBoolean("enabled", enabled)
+                SharedPreferences settings = prefs(activity);
+                boolean justEnabled = enabled && !settings.getBoolean("enabled", false);
+                settings.edit().putBoolean("enabled", enabled)
                     .putString("time", LocalTime.parse(time).format(TIME)).apply();
-                if (enabled && Build.VERSION.SDK_INT >= 33
+                if (enabled) createChannel(activity);
+                if (justEnabled && Build.VERSION.SDK_INT >= 33
                     && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST);
                 }
                 activity.refreshBalanceReminder();
+            });
+        }
+
+        @JavascriptInterface public void openNotificationSettings() {
+            activity.runOnUiThread(() -> {
+                Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+                try {
+                    activity.startActivity(intent);
+                } catch (android.content.ActivityNotFoundException unavailable) {
+                    activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", activity.getPackageName(), null)));
+                }
             });
         }
 
