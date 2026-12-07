@@ -79,3 +79,27 @@ body .compact-after-funding .ui-icon {
 body #modal .compact-funding-timeline .table-scroll {
   overflow-x: auto;
 }
+
+/* Keep long labels and amounts inside their mobile grid tracks. */
+body #content .todo-copy {
+  grid-template-columns: minmax(0, 1fr);
+}
+body #content .todo-copy :is(b, small),
+body #content .plan-heading b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body #content .income-integrated-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+body #content .income-integrated-metrics > div {
+  min-width: 0;
+  padding-inline: clamp(8px, 3vw, 15px) !important;
+}
+body #content .income-integrated-metrics strong.preview-money {
+  font-size: var(--preview-fitted, var(--preview-card-money)) !important;
+}
+body #content .income-integrated-metrics strong.preview-money-wrap {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
