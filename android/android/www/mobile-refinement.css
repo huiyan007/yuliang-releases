@@ -103,3 +103,14 @@ body #content .income-integrated-metrics strong.preview-money-wrap {
   white-space: normal !important;
   overflow-wrap: anywhere !important;
 }
+
+body #content .overview-cards .metric-second-line {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body #content .preview-money-wrap {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}

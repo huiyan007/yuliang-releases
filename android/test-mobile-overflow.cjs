@@ -14,6 +14,7 @@ async function verifyMobileOverflow() {
         const monthKey = date.slice(0, 7);
         const name = '测试超长收入和分配用途'.repeat(6);
         const amount = 99999999.99;
+        data.debts = [{ id: 'debt', name, amount, date, paid: false }];
         data.incomes = [{ id: 'source', name, amount, day: 5 }];
         data.incomeReceipts = [{
           id: 'receipt', sourceId: 'source', name, date, amount, received: true,
@@ -34,7 +35,8 @@ async function verifyMobileOverflow() {
           return box.width && (box.left < parent.left - 1 || box.right > parent.right + 1
             || node.scrollWidth > node.clientWidth + 1);
         }).map(node => node.textContent);
-        const overview = check('.todo-copy b, .todo-copy small', '.todo-item');
+        const overview = check('.todo-copy b, .todo-copy small', '.todo-item')
+          .concat(check('.metric-second-line, .metric-ratio b', '.progress-card'));
         page = 1;
         render();
         return overview.concat(check('.income-integrated-metric, .income-integrated-metric strong', '.income-integrated-metrics'));
