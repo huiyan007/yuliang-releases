@@ -1,7 +1,7 @@
 {
-  "version": "3.3.9",
-  "notes": "# Android v3.3.9\n\n- 手机检查更新改用静态清单，避开 GitHub Releases API 的匿名请求限额。\n- 安装包继续使用原签名，下载后校验大小和 SHA-256。\r\n",
-  "size": 522159,
-  "sha256": "edd5fef14eb0250f2b8e9c7a74555ae2d1b1b825ee0b8e0fe105324077eb2988",
-  "schema": 1
+  "schema": 1,
+  "version": "3.3.10",
+  "notes": "# Android v3.3.10\n\n- 修复小屏总览的待办文字和收入页的大额金额溢出。\r\n",
+  "sha256": "b47f70f023ee4182eb61c244f154cd039ace4d25f5ffbb66a54fc558ade2f00e",
+  "size": 522159
 }
