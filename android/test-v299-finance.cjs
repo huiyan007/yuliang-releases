@@ -30,6 +30,8 @@ function fixture() {
       { id: 'debt-a', name: '测试扣款 A', date: month + '-13', amount: 50, paid: false },
     ],
     depositEntries: [], transfers: [],
+    dailyBalances: [{ date: month + '-15', amountCents: 50100 }, { date: month + '-17', amountCents: 50300 }],
+    distributionMemos: [{ kind: 'receipt', target: 'early', month, note: '测试计划', items: [{ name: '日常消费', amount: 70000 }] }],
     incomeReceipts: [
       receipt('previous', '2026-10-31', [allocation('prior-pocket', '耍朋友荷包', 60, 'expense', { pocketDate: month + '-03' })]),
       receipt('early', month + '-05', [
@@ -44,10 +46,10 @@ function fixture() {
         allocation('pending-daily', '日常预算', 90, 'expense'),
         allocation('pending-repayment', '未收还款预留', 300, 'repayment', { holdingAccountId: 'E' }),
       ], false),
-      receipt('late', month + '-22', [
+      { ...receipt('late', month + '-22', [
         allocation('late-daily', '日常预算', 50, 'expense'),
         allocation('default-pocket', '恋爱荷包', 100, 'expense'),
-      ]),
+      ]), distributionMemoRoot: 'early' },
     ],
     expenseEntries: [{ id:'legacy-expense', date:month+'-02', category:'food', amount:18.50, tag:'necessary', note:'保留的旧逐笔记录' }],
     spendingSummaries: [
@@ -103,7 +105,7 @@ function readDesktopSource() {
   assert(scripts.length, 'desktop script missing');
   const code = scripts.at(-1)[1]
     .replace(/^const (TRIP_BATCH|HISTORY_BATCH|ACCOUNT_BATCH)=.*;$/gm, 'const $1=[];');
-  const start = code.indexOf('const initial=');
+  const start = code.search(/^const initial=\{/m);
   const end = code.indexOf('function normalizeLedger', start);
   assert(start >= 0 && end > start, 'desktop seed block missing');
   return code.slice(0, start) +
@@ -149,6 +151,11 @@ function compareFinancialResults(android, desktop) {
   const pocketYear = read("consumptionYearStats('2026',data,'pocket')");
   assert.equal(pocketYear.closed, 1);
   assert.equal(pocketYear.spent, 23000);
+  assert.equal(read("observedDailyBalance('2026-11-15').source"), '每日实录');
+  assert.equal(read("observedDailyBalance('2026-11-16')"), null);
+  assert.equal(read("observedDailyBalance('2026-11-30').source"), '正式盘点');
+  assert.equal(read("distributionMemoProgress(data.distributionMemos[0]).items[0].left"), 30000);
+  assert.equal(read("distributionMemoProgress(data.distributionMemos[0]).batches.length"), 2);
   console.log('PASS desktop parity: daily and pocket month/half-month/year totals, carried opening, daily total and account modes, dated/pending funding and bidirectional pocket transfers.');
 
   const savings = read('[...savingsSnapshot()].map(([account,state])=>[account.id,state.balance,state.reserved,state.repaymentOnly,accountNetSavings(state)])');

@@ -1,0 +1,19 @@
+.daily-balance-log{display:grid;gap:12px}
+.daily-balance-log p,.daily-balance-log h4{margin:0}
+.daily-balance-trend{display:block;width:100%;height:auto;max-height:150px;background:#f6faf7;border-radius:8px}
+.daily-balance-trend text{fill:#647e70;font-size:12px}
+.daily-balance-line{stroke:#267457;stroke-width:2}
+.daily-balance-dot{fill:#267457;stroke:white;stroke-width:1.5}
+.daily-balance-history{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}
+.daily-balance-history li{display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid #edf1ed}
+#dailyBalanceCarry{margin:6px 0}
+.compact-panel-heading .daily-balance-actions{display:flex;gap:6px;flex-wrap:wrap}
+
+.analysis-toolbar-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.analysis-view-switch,.analysis-balance-range{white-space:nowrap}
+.analysis-balance-content{flex:1;min-height:0;display:flex;flex-direction:column}
+.analysis-balance-latest{display:flex;align-items:baseline;gap:10px;color:#647e70;font-size:12px;margin:6px 0}
+.analysis-balance-latest strong{color:#254b39;font-size:18px;font-variant-numeric:tabular-nums}
+.analysis-balance-content .annual-trend{flex:1 1 auto}
+.analysis-balance-content .annual-trend-plot{flex:1;min-height:145px;height:auto}
+.analysis-balance-content .annual-trend-legend{display:none}

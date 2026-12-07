@@ -13,12 +13,12 @@ const replace = (text, from, to) => {
   return text.replace(from, () => to);
 };
 
-const desktopHtml = read(path.join(desktopRoot, '余量.html'));
+const desktopHtml = read(path.join(desktopRoot, '余量.html')).replace(/\r\n/g, '\n');
 const scriptPattern = /<script>([\s\S]*?)<\/script>/;
 const match = desktopHtml.match(scriptPattern);
-assert(match, 'Windows v3.1.15 application script was not found.');
+assert(match, 'Windows v3.2.0 application script was not found.');
 let app = match[1];
-app = replace(app, 'const APP_VERSION="3.1.15"', 'const APP_VERSION=' + JSON.stringify(version));
+app = replace(app, 'const APP_VERSION="3.2.0"', 'const APP_VERSION=' + JSON.stringify(version));
 
 // Android upgrades must keep the existing empty starter ledger and storage identity.
 for (const batch of ['TRIP_BATCH', 'HISTORY_BATCH', 'ACCOUNT_BATCH']) {
@@ -26,7 +26,7 @@ for (const batch of ['TRIP_BATCH', 'HISTORY_BATCH', 'ACCOUNT_BATCH']) {
 
   app = app.replace(pattern, 'const ' + batch + '=[];');
 }
-const initialPattern = /const initial=[\s\S]*?(?=function normalizeLedger)/;
+const initialPattern = /^const initial=\{[\s\S]*?\};\s*(?=function normalizeLedger)/m;
 assert(initialPattern.test(app), 'Missing starter ledger.');
 app = app.replace(initialPattern,
   "const initial={schemaVersion:4,base:new Date().toLocaleDateString('sv-SE').slice(0,7),balance:0,incomes:[],budgets:[],debts:[],subsidies:[],deposits:[],incomeReceipts:[],monthBudgets:[],depositEntries:[]};\n");
@@ -35,21 +35,25 @@ app = replace(app, "const KEY='yuliang-finance-v1'", "const KEY='yuliang-finance
 // Keep the native mobile layout pass after every shared render.
 app = replace(app,
   'decorateInterface();hydrateDepositChart();hydrateOverviewChart();alignMoneyColumns();',
-  'decorateInterface();hydrateDepositChart();hydrateOverviewChart();alignMoneyColumns();if(window.mobileLayout)window.mobileLayout();');
+  'decorateInterface();hydrateDepositChart();hydrateOverviewChart();alignMoneyColumns();if(window.mobileLayout)window.mobileLayout();if(window.refreshBalanceReminder)window.refreshBalanceReminder();');
 
 // Leave the twelve points and their hit targets intact. Only thin the income axis.
 app = replace(app, 'function annualTrendSvg(plot,label,emptyText){',
   'function annualTrendSvg(plot,label,emptyText,metric){');
 app = replace(app, 'annualTrendSvg(plot,label,empty)', 'annualTrendSvg(plot,label,empty,figure.dataset.metric)');
-app = replace(app, '  const months=points.map((point,index)=>width>=414||index%2===0||index===11?',
+app = replace(app, '  const months=points.map((point,index)=>(every?index%every===0:width>=414||index%2===0||index===points.length-1)?',
   `  const lastMonth=points.length-1;
   const step=Math.max(1,Math.ceil(34/slot));
   const intervals=Math.max(1,Math.floor(lastMonth/step));
   const incomeMonths=new Set(Array.from({length:intervals+1},(_,i)=>Math.round(i*lastMonth/intervals)));
-  const months=points.map((point,index)=>(metric==='income'?incomeMonths.has(index):width>=414||index%2===0||index===11)?`);
-app = replace(app, '<text x="${point.x}" y="${height-7}" text-anchor="middle">${index+1}月</text>',
-  '<text class="annual-month-label" x="${point.x}" y="${height-7}" text-anchor="middle">${index+1}月</text>');
+  const months=points.map((point,index)=>(every?index%every===0:metric==='income'?incomeMonths.has(index):width>=414||index%2===0||index===points.length-1)?`);
+app = replace(app, '<text x="${point.x}" y="${height-7}" text-anchor="middle">${esc(point.axisLabel||((point.month||index+1)+\'月\'))}</text>',
+  '<text class="annual-month-label" x="${point.x}" y="${height-7}" text-anchor="middle">${esc(point.axisLabel||((point.month||index+1)+\'月\'))}</text>');
 
+app = replace(app, "  frame.addEventListener('pointermove',event=>{", "  const pointAtPointer=event=>{");
+app = replace(app,
+  "  });\n  frame.addEventListener('pointerleave',()=>{if(keyboard==null)hide();else show(keyboard);});",
+  "  };\n  frame.addEventListener('pointermove',pointAtPointer);\n  frame.addEventListener('pointerdown',pointAtPointer);\n  frame.addEventListener('pointerleave',event=>{if(event.pointerType!=='mouse')return;if(keyboard==null)hide();else show(keyboard);});");
 // Touch interaction and OCR entry points are Android-specific presentation adapters.
 app = replace(app,
   "<div class=\"muted\">${x.date}${receiptIsReceived(x)?'':' · 未收'}</div>${receiptCoveredMonthsNote(x)}",
@@ -70,12 +74,18 @@ app = replace(app,
   '<button type="button" data-compact-action="categories" onclick="openSpendingAnalysisDetails()">分类详情</button>',
   '<button type="button" data-compact-action="categories" onclick="openSpendingAnalysisDetails()">分类详情</button><button type="button" onclick="openOcrImport()">识别截图</button>');
 
+// Start at the current local day on mobile. Explicit notification dates still win.
+app = replace(app, 'const today=localDay(),m=selectedMonth();', 'const today=localDay();');
+app = replace(app, 'const initial=date||(m<today.slice(0,7)?monthEnd(m):today);', 'const initial=date||today;');
+// A partially recorded checkpoint must not hide a valid checkpoint on the same day.
+app = replace(app, '[month?.end,month?.mid].find(row=>row?.date===date)', '[month?.end,month?.mid].find(row=>row?.date===date&&consumptionBalanceTotal(row.balances,\'daily\')!==null)');
 // Android has no tray/window-close setting and uses a native APK installer.
 app = replace(app, '    ${updatePanel()}', `    \${updatePanel()}
     <section class="settings-section settings-row" aria-labelledby="settingsPayments">
       <div><h3 id="settingsPayments">付款截图</h3><p class="muted">本机识别付款截图，核对后记账。</p></div>
       <button type="button" data-payment-inbox onclick="openPaymentInbox()">截图记账</button>
-    </section>`);
+    </section>
+    <section class="settings-section" id="balanceReminderSettings" hidden></section>`);
 app = replace(app, 'onclick="openOcrImport()">识别截图</button>',
   'onclick="openOcrImport()">识别截图</button><button type="button" data-payment-inbox onclick="openPaymentInbox()">付款截图</button>');
 const closeSettings = /\n    <section class="settings-section" aria-labelledby="settingsClose">[\s\S]*?<\/section>/;
@@ -116,9 +126,9 @@ let html = desktopHtml.replace(match[0], () => '<script>' + app + '</script>');
 // The Windows v3 layout is scoped through this desktop-only id. Keeping it would
 // outrank the established Android responsive stylesheet and retain the side rail.
 html = replace(html, '<body id="yuliangApp">', '<body>');
-html = replace(html, 'class="rail-version">v3.1.15', 'class="rail-version">v' + version);
-html = replace(html, '</style>', '</style><link rel="stylesheet" href="mobile.css"><link rel="stylesheet" href="classification-mobile.css"><link rel="stylesheet" href="ocr.css"><link rel="stylesheet" href="mobile-design.css"><link rel="stylesheet" href="mobile-layout.css"><link rel="stylesheet" href="mobile-records.css"><link rel="stylesheet" href="payment-inbox.css"><link rel="stylesheet" href="mobile-refinement.css">');
-html = replace(html, '</html>', '<script src="mobile.js"></script><script src="ocr.js"></script><script src="payment-rules.js"></script><script src="payment-inbox.js"></script></html>');
+html = replace(html, 'class="rail-version">v3.2.0', 'class="rail-version">v' + version);
+html = replace(html, '</style>', '</style><link rel="stylesheet" href="mobile.css"><link rel="stylesheet" href="classification-mobile.css"><link rel="stylesheet" href="ocr.css"><link rel="stylesheet" href="mobile-design.css"><link rel="stylesheet" href="mobile-layout.css"><link rel="stylesheet" href="mobile-records.css"><link rel="stylesheet" href="payment-inbox.css"><link rel="stylesheet" href="daily-balance.css"><link rel="stylesheet" href="distribution-memo.css"><link rel="stylesheet" href="mobile-refinement.css">');
+html = replace(html, '</html>', '<script src="mobile.js"></script><script src="ocr.js"></script><script src="payment-rules.js"></script><script src="payment-inbox.js"></script><script src="balance-reminder.js"></script></html>');
 for (const [, asset] of html.matchAll(/<(?:link|script)\b[^>]*\b(?:href|src)="([\w.-]+\.(?:css|js))"/g)) {
   assert(fs.existsSync(path.join(web, asset)), 'Missing Android web asset: ' + asset);
   if (asset.endsWith('.js')) new vm.Script(read(path.join(web, asset)), { filename: asset });
@@ -127,4 +137,4 @@ for (const value of [html, read(path.join(web, 'mobile.js'))]) {
   assert(!value.includes('previewStorage') && !value.includes('travel-demo'));
 }
 fs.writeFileSync(path.join(web, 'index.html'), html.trimEnd() + '\n');
-console.log(`Prepared Android v${version} from the verified Windows v3.1.15 core.`);
+console.log(`Prepared Android v${version} from the verified Windows v3.2.0 core.`);

@@ -8,6 +8,7 @@ import android.widget.FrameLayout;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 public class MainActivity extends Activity {
+ private boolean reminderPageReady;
  WebView web; ValueCallback<Uri[]> chooser; String pending; OcrBridge ocr; SyncBridge sync;
  private FrameLayout frame;
  private boolean darkTheme;
@@ -20,6 +21,7 @@ public class MainActivity extends Activity {
  setContentView(frame);
  applySystemBars(isSystemDark());
  web.addJavascriptInterface(new AppearanceBridge(), "AndroidAppearance");
+ web.addJavascriptInterface(new BalanceReminder.Bridge(this), "AndroidBalanceReminder");
  if (Build.VERSION.SDK_INT >= 33) {
   backCallback = this::handleBack;
   getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
@@ -38,7 +40,7 @@ public class MainActivity extends Activity {
   return insets.consumeSystemWindowInsets();
  });
  frame.requestApplyInsets();web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.addJavascriptInterface(new Object(){@JavascriptInterface public void save(String json,String name){runOnUiThread(()->{pending=json;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,2);});}},"AndroidBackup");
- web.setWebViewClient(new WebViewClient(){public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){Uri u=r.getUrl();if("https".equals(u.getScheme())&&"app.yuliang.local".equals(u.getHost())){String p=u.getPath();if(p==null||p.equals("/"))p="/index.html";if(p.contains(".."))return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));try{return new WebResourceResponse(p.endsWith(".css")?"text/css":p.endsWith(".js")?"text/javascript":"text/html","UTF-8",getAssets().open("www"+p));}catch(IOException e){return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}}if("data".equals(u.getScheme())&&u.toString().startsWith("data:image/jpeg;base64,"))return null;return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !"app.yuliang.local".equals(r.getUrl().getHost());}public void onPageFinished(WebView v,String url){super.onPageFinished(v,url);if("https://app.yuliang.local/index.html".equals(url))ocr.onPageReady();}});
+ web.setWebViewClient(new WebViewClient(){public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){Uri u=r.getUrl();if("https".equals(u.getScheme())&&"app.yuliang.local".equals(u.getHost())){String p=u.getPath();if(p==null||p.equals("/"))p="/index.html";if(p.contains(".."))return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));try{return new WebResourceResponse(p.endsWith(".css")?"text/css":p.endsWith(".js")?"text/javascript":"text/html","UTF-8",getAssets().open("www"+p));}catch(IOException e){return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}}if("data".equals(u.getScheme())&&u.toString().startsWith("data:image/jpeg;base64,"))return null;return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !"app.yuliang.local".equals(r.getUrl().getHost());}public void onPageFinished(WebView v,String url){super.onPageFinished(v,url);if("https://app.yuliang.local/index.html".equals(url)){ocr.onPageReady();reminderPageReady=true;openReminder(getIntent());}}});
  web.setWebChromeClient(new WebChromeClient(){
   @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> callback,FileChooserParams params){
    if(chooser!=null)chooser.onReceiveValue(null);
@@ -120,7 +122,26 @@ public class MainActivity extends Activity {
   });
  }
 
- protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);ocr.onSharedIntent(intent);}
+ protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);ocr.onSharedIntent(intent);openReminder(intent);}
  protected void onDestroy(){if(Build.VERSION.SDK_INT>=33&&backCallback!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);if(ocr!=null)ocr.close();if(sync!=null)sync.close();if(web!=null){web.removeJavascriptInterface("AndroidSync");web.removeJavascriptInterface("AndroidOcr");web.removeJavascriptInterface("AndroidAppearance");web.destroy();}super.onDestroy();}
+ @Override protected void onResume(){super.onResume();BalanceReminder.schedule(this,true);updateReminderSettings();}
+ @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results){
+  super.onRequestPermissionsResult(request, permissions, results);
+  if(request==BalanceReminder.PERMISSION_REQUEST)refreshBalanceReminder();
+ }
+ void refreshBalanceReminder(){
+  BalanceReminder.schedule(this);
+  updateReminderSettings();
+ }
+ private void updateReminderSettings(){
+  if(web!=null)web.evaluateJavascript("window.refreshBalanceReminder?.()",null);
+ }
+ private void openReminder(Intent intent){
+  if(!reminderPageReady||intent==null)return;
+  String date=intent.getStringExtra(BalanceReminder.DATE_EXTRA);
+  if(date==null)return;
+  intent.removeExtra(BalanceReminder.DATE_EXTRA);
+  web.evaluateJavascript("window.openBalanceReminderDate?.("+org.json.JSONObject.quote(date)+")",null);
+ }
  protected void onActivityResult(int req,int result,Intent intent){super.onActivityResult(req,result,intent);if(req==OcrBridge.PICK_IMAGE){ocr.onPickerResult(result,intent);return;}if(req==1&&chooser!=null){Uri selected=result==RESULT_OK&&intent!=null?intent.getData():null;chooser.onReceiveValue(selected!=null?new Uri[]{selected}:null);chooser=null;}if(req==2){if(result==RESULT_OK&&intent!=null&&pending!=null){try(OutputStream o=getContentResolver().openOutputStream(intent.getData())){o.write(pending.getBytes(StandardCharsets.UTF_8));}catch(Exception e){alertDialog().setMessage("备份保存失败："+e.getMessage()).setPositiveButton("确定",null).show();}}pending=null;}}
 }
