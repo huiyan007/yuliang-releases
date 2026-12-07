@@ -38,6 +38,12 @@ async function verifyDailyBalance() {
     const point = chart.locator('.annual-trend-hit').last();
     await point.tap();
     assert.match(await chart.locator('.annual-trend-tooltip').innerText(), /510/);
+    const tip = chart.locator('.annual-trend-tooltip');
+    await tip.waitFor({ state: 'hidden', timeout: 2500 });
+    await point.dispatchEvent('pointermove', { pointerType: 'touch', buttons: 1 });
+    await tip.waitFor({ state: 'visible' });
+    await point.dispatchEvent('pointercancel', { pointerType: 'touch' });
+    assert.equal(await tip.isVisible(), false);
     await tab.getByRole('button', { name: '近 30 天', exact: true }).tap();
     assert.equal(await tab.getByRole('button', { name: '近 30 天', exact: true }).getAttribute('aria-pressed'), 'true');
 

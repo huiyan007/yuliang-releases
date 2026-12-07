@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.11';
+const version = '3.3.12';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -50,20 +50,53 @@ app = replace(app, '  const months=points.map((point,index)=>(every?index%every=
 app = replace(app, '<text x="${point.x}" y="${height-7}" text-anchor="middle">${esc(point.axisLabel||((point.month||index+1)+\'月\'))}</text>',
   '<text class="annual-month-label" x="${point.x}" y="${height-7}" text-anchor="middle">${esc(point.axisLabel||((point.month||index+1)+\'月\'))}</text>');
 
-app = replace(app, "  frame.addEventListener('pointermove',event=>{", "  const pointAtPointer=event=>{");
+const chartTooltipLifecycle = `
+const chartTooltipTimers = new WeakMap();
+function clearChartTooltipTimer(chart) {
+  clearTimeout(chartTooltipTimers.get(chart));
+  chartTooltipTimers.delete(chart);
+}
+function finishChartPointer(event, hide) {
+  if (event.pointerType === 'mouse') return;
+  const chart = event.currentTarget;
+  clearChartTooltipTimer(chart);
+  if (event.type === 'pointercancel') hide();
+  else chartTooltipTimers.set(chart, setTimeout(() => {
+    chartTooltipTimers.delete(chart);
+    if (chart.isConnected) hide();
+  }, 900));
+}
+`;
+app = chartTooltipLifecycle + app;
+app = replace(app, "  frame.addEventListener('pointermove',event=>{",
+  "  const pointAtPointer=event=>{\n    clearChartTooltipTimer(frame);");
 app = replace(app,
   "  });\n  frame.addEventListener('pointerleave',()=>{if(keyboard==null)hide();else show(keyboard);});",
-  "  };\n  frame.addEventListener('pointermove',pointAtPointer);\n  frame.addEventListener('pointerdown',pointAtPointer);\n  frame.addEventListener('pointerleave',event=>{if(event.pointerType!=='mouse')return;if(keyboard==null)hide();else show(keyboard);});");
+  `  };
+  frame.addEventListener('pointermove',pointAtPointer);
+  frame.addEventListener('pointerdown',pointAtPointer);
+  frame.addEventListener('pointerup',event=>finishChartPointer(event,hide));
+  frame.addEventListener('pointercancel',event=>finishChartPointer(event,hide));
+  frame.addEventListener('pointerleave',event=>{
+    if(event.pointerType==='mouse'){if(keyboard==null)hide();else show(keyboard);}
+    else if(event.buttons)finishChartPointer(event,hide);
+  });`);
+app = replace(app,
+  "frame.addEventListener('focusin',event=>{keyboard=hitIndex(event);",
+  "frame.addEventListener('focusin',event=>{if(frame.matches(':has(:focus-visible)'))clearChartTooltipTimer(frame);keyboard=hitIndex(event);");
+
 // Touch interaction and OCR entry points are Android-specific presentation adapters.
 app = replace(app,
   "<div class=\"muted\">${x.date}${receiptIsReceived(x)?'':' · 未收'}</div>${receiptCoveredMonthsNote(x)}",
   `<div class="muted receipt-row-meta"><span>\${x.date}</span>\${stateToggle(receiptIsReceived(x),'已收','未收','openMobileReceiptStatus('+i+')',receiptIsReceived(x)?'改为未收':'改为已收','receipt-status-toggle')}</div>\${receiptCoveredMonthsNote(x)}`);
-for (const handler of ['trackDepositChart', 'trackOverviewMonth']) {
-  app = app.replaceAll('onpointermove="' + handler + '(event)"',
-    'onpointerdown="' + handler + '(event)" onpointermove="' + handler + '(event)"');
+for (const [track, hide] of [['trackDepositChart', 'hideDepositChartPoint'], ['trackOverviewMonth', 'hideOverviewMonth']]) {
+  const show = 'clearChartTooltipTimer(event.currentTarget);' + track + '(event)';
+  app = replace(app, 'onpointermove="' + track + '(event)"',
+    'onpointerdown="' + show + '" onpointermove="' + show + '"');
+  app = replace(app, 'onpointerleave="' + hide + '()"',
+    'onpointerleave="if(event.pointerType===\'mouse\')' + hide + '();else if(event.buttons)finishChartPointer(event,' + hide + ')" ' +
+    'onpointerup="finishChartPointer(event,' + hide + ')" onpointercancel="finishChartPointer(event,' + hide + ')"');
 }
-app = app.replaceAll('onpointerleave="hideOverviewMonth()"',
-  'onpointerleave="if(event.pointerType===\'mouse\')hideOverviewMonth()"');
 app = replace(app,
   '<button type="button" id="openEndSpending">录入月末</button></div>',
   '<button type="button" id="openEndSpending">录入月末</button><button type="button" class="primary" id="openSpendingOcr">识别截图</button></div>');
