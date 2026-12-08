@@ -255,3 +255,25 @@ body #content .income-plan .plan-heading > .mobile-plan-meta {
   grid-row: 2;
   margin-top: 0;
 }
+
+body #content .mobile-overview-more > summary {
+  min-height: 44px;
+  align-content: center;
+  padding-block: 8px;
+  box-sizing: border-box;
+  color: var(--green);
+  font-size: 12px;
+  cursor: pointer;
+}
+body #content .mobile-income-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 13px;
+  border-top: 1px solid var(--line);
+}
+body #content > .income-integrated-trend {
+  background: var(--raised) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 7px;
+}

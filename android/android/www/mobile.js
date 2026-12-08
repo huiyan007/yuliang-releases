@@ -381,9 +381,55 @@ monthDialog.addEventListener('click', event => {
   if (event.target === monthDialog) monthDialog.close();
 });
 
+function arrangeMobileWorkspace() {
+ if (page === 0) {
+  const chart = content.querySelector(':scope > .overview-panel');
+  const attention = content.querySelector(':scope > .overview-right');
+  if (!chart || !attention) return;
+  if (attention.querySelector('.todo-empty')) {
+   if (attention.previousElementSibling !== chart) attention.before(chart);
+   return;
+  }
+  if (chart.previousElementSibling !== attention) chart.before(attention);
+  const list = attention.querySelector('.todo-list');
+  if (!list) return;
+  const remaining = [...list.querySelectorAll(':scope > .todo-item')].slice(3);
+  if (!remaining.length) return;
+  const more = document.createElement('details');
+  more.className = 'mobile-overview-more';
+  const summary = document.createElement('summary');
+  summary.textContent = '其余 ' + remaining.length + ' 项待办';
+  more.append(summary, ...remaining);
+  list.append(more);
+ } else if (page === 1) {
+  const summary = content.querySelector(':scope > .income-integrated-summary');
+  const trend = summary?.querySelector('.income-integrated-trend');
+  const register = content.querySelector('.income-record-toolbar button[onclick="edit(\'incomeReceipts\')"]');
+  if (!trend || !register) return;
+  const actions = document.createElement('div');
+  actions.className = 'mobile-income-actions';
+  const preset = trend.querySelector('.income-integrated-preset');
+  actions.append(register);
+  if (preset?.firstElementChild) actions.append(preset.firstElementChild);
+  preset?.remove();
+  summary.append(actions);
+  const receiptPanel = content.querySelector('.income-record-toolbar').closest('.panel');
+  receiptPanel.after(trend);
+ } else if (page === 2) {
+  const analysis = content.querySelector('.compact-main-grid > .spending-analysis-panel');
+  const daily = content.querySelector('.compact-main-grid > .compact-daily-panel');
+  if (analysis && daily && analysis.previousElementSibling !== daily) analysis.before(daily);
+ } else if (page === 5) {
+  const trend = content.querySelector(':scope > .deposit-chart');
+  const accounts = content.querySelector(':scope > .deposit-accounts');
+  if (trend && accounts && trend.previousElementSibling !== accounts) trend.before(accounts);
+ }
+}
+
 const baseMobileLayout = window.mobileLayout;
 window.mobileLayout = () => {
  baseMobileLayout();
+ arrangeMobileWorkspace();
  arrangeCompactRecords();
  arrangeCompactRecordDetails();
  fitCompactAmounts();
