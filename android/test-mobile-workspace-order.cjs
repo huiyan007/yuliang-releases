@@ -11,6 +11,16 @@ async function verifyWorkspaceOrder() {
       const errors = [];
       tab.on('pageerror', error => errors.push(error.message));
       await tab.goto(pathToFileURL(path.join(__dirname, 'android/www/index.html')).href);
+      const bar = await tab.locator('aside:has(#nav)').boundingBox();
+      assert(bar.x >= 20 && bar.x + bar.width <= width - 20, 'Floating navigation must leave room at both edges');
+      assert(bar.width <= 324 && bar.height <= 64, 'Floating navigation should stay compact');
+      const destinations = await tab.locator('#nav > button').all();
+      assert.equal(destinations.length, 4);
+      for (const destination of destinations) {
+        const box = await destination.boundingBox();
+        assert(box.width >= 48 && box.height >= 48, 'Navigation targets must stay easy to tap');
+        assert(box.x >= bar.x && box.x + box.width <= bar.x + bar.width, 'A navigation target extends beyond the bar');
+      }
       const above = async (first, second) => {
         const [upper, lower] = await Promise.all([tab.locator(first).boundingBox(), tab.locator(second).boundingBox()]);
         assert(upper && lower && upper.y + upper.height <= lower.y + 1, first + ' should appear above ' + second);
