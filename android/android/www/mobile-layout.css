@@ -1,13 +1,13 @@
 /* Shared Android layout and typography. */
 body {
-  --preview-page-title: 20px;
-  --preview-section-title: 15px;
+  --preview-page-title: clamp(25px, 7.2vw, 30px);
+  --preview-section-title: 16px;
   --preview-body: 14px;
   --preview-label: 12px;
   --preview-caption: 11px;
   --preview-list-money: 15px;
   --preview-card-money: clamp(18px, 5.5vw, 22px);
-  --preview-hero-money: clamp(24px, 7.4vw, 31px);
+  --preview-hero-money: clamp(30px, 9.2vw, 39px);
   --preview-status-money: clamp(14px, 4.3vw, 17px);
 }
 
@@ -429,24 +429,24 @@ body #content .update-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Shared floating glass navigation, with page content visible beneath it. */
 body {
-  --nav-glass: rgba(247, 252, 249, .74);
+  --nav-glass: rgba(250, 253, 251, .92);
   --nav-edge: rgba(255, 255, 255, .88);
   --nav-highlight: rgba(255, 255, 255, .7);
-  --nav-shadow: rgba(21, 54, 39, .17);
-  --nav-active-glass: rgba(133, 186, 153, .28);
+  --nav-shadow: rgba(21, 54, 39, .14);
+  --nav-active-glass: #e0eee5;
 }
 body.dark {
-  --nav-glass: rgba(27, 40, 33, .78);
+  --nav-glass: rgba(27, 40, 33, .94);
   --nav-edge: rgba(201, 226, 209, .27);
   --nav-highlight: rgba(220, 241, 225, .1);
   --nav-shadow: rgba(0, 0, 0, .35);
-  --nav-active-glass: rgba(126, 184, 149, .22);
+  --nav-active-glass: #294638;
 }
 body aside:has(#nav) {
   inset: auto 0 max(9px, env(safe-area-inset-bottom)) !important;
   width: calc(100% - 20px) !important;
   max-width: 520px !important;
-  padding: 3px !important;
+  padding: 4px !important;
   border: 1px solid var(--nav-edge) !important;
   border-radius: 24px !important;
   background: var(--surface) !important;
@@ -468,7 +468,7 @@ body #nav button {
 body #nav button svg { width: 19px !important; height: 19px !important; }
 body #nav button.active {
   background: var(--nav-active-glass) !important;
-  box-shadow: inset 0 0 0 1px var(--nav-edge) !important;
+  box-shadow: none !important;
 }
 @media (prefers-reduced-transparency: reduce) {
   body aside:has(#nav) { background: var(--surface) !important; backdrop-filter: none !important; }

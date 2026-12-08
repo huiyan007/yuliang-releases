@@ -4,7 +4,7 @@ downloadJson=function(value,name){if(window.AndroidBackup){AndroidBackup.save(JS
 const svgPaths=['M3 10 12 3l9 7v10H3Z M9 20v-7h6v7','M12 3v18 M5 9l7-6 7 6 M5 16h14','M4 6h16v13H4Z M4 10h16 M7 15h5','M4 5h16v15H4Z M8 3v4 M16 3v4 M8 12h8 M8 16h5','M12 3 4 7v7c0 4 8 7 8 7s8-3 8-7V7Z M8 12l3 3 5-6','M3 7h18v13H3Z M3 7l3-4h12l3 4 M16 12h5v4h-5Z'];
 window.mobileLayout=function(){
  const labels=Array.from(document.querySelectorAll('#nav button'),b=>b.getAttribute('aria-label')||b.textContent.trim());
- document.querySelectorAll('#nav button').forEach((b,i)=>{b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+svgPaths[[0,1,2,5][i]??i]+'"/></svg><span>'+labels[i]+'</span>';b.setAttribute('aria-label',labels[i]);b.setAttribute('aria-current',b.classList.contains('active')?'page':'false')});
+ document.querySelectorAll('#nav button').forEach((b,i)=>{b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+svgPaths[[0,1,2,5][i]??i]+'"/></svg><span>'+labels[i]+'</span>';b.setAttribute('aria-label',labels[i])});
  document.querySelectorAll('#content table').forEach(t=>{if(t.closest('.view-consumption .consumption-month-grid')){const wrap=t.closest('.table-scroll');wrap?.removeAttribute('tabindex');wrap?.setAttribute('aria-label','账户余额明细');return}if(t.closest('.view-consumption,#presetEditorRows,.spending-entry,.spending-review-table'))return;const heads=Array.from(t.querySelectorAll('thead th')).map(x=>x.textContent.trim());if(!heads.length)return;t.classList.add('mobile-records');t.querySelectorAll('tbody tr').forEach(r=>Array.from(r.children).forEach((c,i)=>{c.dataset.label=heads[i]||'';if(!c.textContent.trim()&&!c.querySelector('button,input'))c.classList.add('empty-cell')}))});
  document.querySelectorAll('.deposit-curve svg rect').forEach(r=>r.addEventListener('pointerdown',()=>r.dispatchEvent(new MouseEvent('mouseenter',{bubbles:true}))));
 };
@@ -171,7 +171,6 @@ window.mobileLayout=function(){
 const alignedMobileLayout=window.mobileLayout;
 window.mobileLayout=function(){
  alignedMobileLayout();updateMonthFace();
- const active=navigation[page];document.querySelectorAll('#nav button').forEach(button=>{const label=button.querySelector('span')?.textContent.trim();button.classList.toggle('active',label===active?.label);button.setAttribute('aria-current',label===active?.label?'page':'false')});
  // Keep the title selected by the shared renderer, including custom labels.
  document.body.dataset.page=String(page);
  document.querySelectorAll('.progress-card .metric-heading').forEach(heading=>{const state=heading.querySelector('.metric-state');if(state){heading.after(state);state.classList.add('metric-second-line')}});

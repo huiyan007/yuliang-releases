@@ -30,6 +30,7 @@ async function verifyWorkspaceOrder() {
         render();
       });
       await above('.overview-cards', '.overview-right');
+      assert.equal(await tab.locator("#nav [aria-current='page']").innerText(), '总览');
       await above('.overview-right', '.overview-panel');
       assert.equal(await tab.locator('.overview-right .todo-item:visible').count(), 3);
       const disclosure = tab.locator('.mobile-overview-more');
@@ -37,6 +38,7 @@ async function verifyWorkspaceOrder() {
       assert(await disclosure.locator('.todo-item').first().isVisible());
 
       await tab.getByRole('button', { name: '收入', exact: true }).tap();
+      assert.equal(await tab.locator("#nav [aria-current='page']").innerText(), '收入');
       const plans = tab.locator('.income-plan-list');
       await above('.income-integrated-summary', '.income-record-toolbar');
       await above('.income-record-toolbar', '.income-plan-list');
@@ -51,12 +53,14 @@ async function verifyWorkspaceOrder() {
       assert.equal(await plans.locator('.income-plan').count(), 2);
 
       await tab.getByRole('button', { name: '支出', exact: true }).tap();
+      assert.equal(await tab.locator("#nav [aria-current='page']").innerText(), '支出');
       await above('.compact-daily-panel', '.spending-analysis-panel');
       await tab.getByRole('button', { name: /每日余额/ }).tap();
       assert(await tab.locator('#dailyBalanceDate').isVisible());
       await tab.evaluate(() => modal.close());
 
       await tab.getByRole('button', { name: '存款', exact: true }).tap();
+      assert.equal(await tab.locator("#nav [aria-current='page']").innerText(), '存款');
       await above('.deposit-chart', '.deposit-accounts');
       await tab.getByRole('button', { name: '账户互转', exact: true }).first().tap();
       assert(await tab.locator('#modal').isVisible());
