@@ -132,6 +132,14 @@ window.mobileLayout=function(){
   }
   const more=document.createElement('button');more.type='button';more.className='record-more';more.innerHTML='<svg width="22" height="16" viewBox="0 0 22 16" fill="currentColor" aria-hidden="true"><circle cx="4" cy="8" r="1.8"/><circle cx="11" cy="8" r="1.8"/><circle cx="18" cy="8" r="1.8"/></svg>';more.setAttribute('aria-label','更多操作');more.onclick=()=>showMobileActions((isPlan?record.querySelector('b')?.textContent:record.querySelector('.record-description')?.textContent||record.querySelector('td')?.textContent)||'记录操作',buttons);const planHeading=isPlan?record.querySelector('.plan-heading'):null;
   if(record.querySelector('.receipt-ratio'))record.classList.add('receipt-record');
+  const planDate=planHeading?.querySelector('small');
+  const planStatus=isPlan?record.querySelector('.plan-footer .plan-received'):null;
+  if(planDate&&planStatus){
+    const metadata=document.createElement('div');
+    metadata.className='mobile-plan-meta';
+    planHeading.append(metadata);
+    metadata.append(planDate,planStatus);
+  }
   (planHeading||record).append(more);
  });
  fitSummaryAmounts();

@@ -204,3 +204,54 @@ body #content #balanceReminderSettings #balanceReminderStatus {
 body #content #balanceReminderSettings #balanceReminderPermission {
   margin-top: 8px;
 }
+
+body #content .income-plan .mobile-plan-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  margin-top: 3px;
+}
+body #content .income-plan .mobile-plan-meta small {
+  margin: 0;
+  white-space: nowrap;
+}
+body #content .income-plan .mobile-plan-meta .plan-received {
+  flex: none;
+}
+body #content .income-plan > .plan-footer:not(:has(.partial-receipt, .receipt-covered-label)) {
+  display: none !important;
+}
+
+body #content .overview-panel {
+  --overview-spending-color: #69839f;
+  --overview-necessary-color: #a7bccf;
+}
+body #content .overview-spending-bar {
+  fill: var(--overview-spending-color);
+}
+body #content .overview-spending-zero {
+  stroke: var(--overview-spending-color);
+}
+body #content .overview-spending-key {
+  background: var(--overview-spending-color);
+}
+body #content .overview-necessary-bar {
+  fill: var(--overview-necessary-color);
+}
+body #content .overview-necessary-key {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--overview-necessary-color);
+}
+
+body #content .income-plan .plan-heading:has(.mobile-plan-meta) {
+  row-gap: 2px !important;
+}
+body #content .income-plan .plan-heading > .mobile-plan-meta {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-top: 0;
+}
