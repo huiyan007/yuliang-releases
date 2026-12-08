@@ -427,36 +427,38 @@ body #content .settings-details summary { cursor: pointer; font-size: 12px; }
 body #content .preview-release-link { color: var(--green); font-size: 12px; }
 body #content .update-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Shared floating glass navigation, with page content visible beneath it. */
+/* Fade the scrolling content into the same surface as the system gesture area. */
 body {
-  --nav-glass: rgba(250, 253, 251, .92);
-  --nav-edge: rgba(255, 255, 255, .88);
-  --nav-highlight: rgba(255, 255, 255, .7);
-  --nav-shadow: rgba(21, 54, 39, .14);
-  --nav-active-glass: #e0eee5;
+  --nav-surface: rgba(250, 252, 251, .86);
 }
 body.dark {
-  --nav-glass: rgba(27, 40, 33, .94);
-  --nav-edge: rgba(201, 226, 209, .27);
-  --nav-highlight: rgba(220, 241, 225, .1);
-  --nav-shadow: rgba(0, 0, 0, .35);
-  --nav-active-glass: #294638;
+  --nav-surface: rgba(25, 35, 29, .88);
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  height: calc(110px + env(safe-area-inset-bottom));
+  z-index: 29;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--bg) 10%, transparent 100%);
+  background: linear-gradient(to top, var(--bg) 10%, color-mix(in srgb, var(--bg) 84%, transparent) 57%, transparent 100%);
 }
 body aside:has(#nav) {
   --nav-side-inset: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
-  inset: auto var(--nav-side-inset) max(10px, env(safe-area-inset-bottom)) !important;
+  inset: auto var(--nav-side-inset) max(7px, env(safe-area-inset-bottom)) !important;
   width: calc(100% - var(--nav-side-inset) - var(--nav-side-inset)) !important;
   max-width: 324px !important;
   padding: 4px !important;
-  border: 1px solid var(--nav-edge) !important;
-  border-radius: 24px !important;
+  border: 1px solid transparent !important;
+  border-radius: 25px !important;
   background: var(--surface) !important;
-  box-shadow: 0 3px 14px var(--nav-shadow), inset 0 1px 1px var(--nav-highlight) !important;
+  box-shadow: none !important;
 }
-@supports (backdrop-filter: blur(18px)) {
+@supports (backdrop-filter: blur(16px)) {
   body aside:has(#nav) {
-    background: linear-gradient(175deg, var(--nav-highlight), transparent 55%), var(--nav-glass) !important;
-    backdrop-filter: blur(18px) saturate(155%) !important;
+    background: var(--nav-surface) !important;
+    backdrop-filter: blur(16px) saturate(125%) !important;
   }
 }
 body #nav button {
@@ -466,12 +468,16 @@ body #nav button {
   border-radius: 19px !important;
   font-size: 12px !important;
 }
-body #nav button svg { width: 21px !important; height: 21px !important; }
+body #nav button svg { width: 22px !important; height: 22px !important; }
 body #nav button.active {
-  background: var(--nav-active-glass) !important;
+  background: transparent !important;
   box-shadow: none !important;
+  color: var(--green) !important;
 }
+body #nav button.active svg { stroke-width: 2; }
+body #nav button:active { background: var(--soft) !important; }
 @media (prefers-reduced-transparency: reduce) {
+  body::after { background: var(--bg); height: calc(72px + env(safe-area-inset-bottom)); }
   body aside:has(#nav) { background: var(--surface) !important; backdrop-filter: none !important; }
 }
 

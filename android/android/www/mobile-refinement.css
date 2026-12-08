@@ -291,9 +291,16 @@ body #content .cards > .card.net-savings-card:first-child > span {
   color: var(--balance-label) !important;
 }
 body #content .net-savings-card .metric-help {
-  color: var(--balance-ink) !important;
-  border-color: var(--balance-label) !important;
+  color: var(--balance-label) !important;
+  border: 0 !important;
   background: transparent !important;
+  display: inline-grid;
+  place-items: center;
+}
+body #content .net-savings-card .metric-help .mobile-line-icon {
+  display: block !important;
+  width: 18px;
+  height: 18px;
 }
 
 body header .month-picker-wrap .month-picker-face {
@@ -357,10 +364,14 @@ body header .mobile-month-step {
   background: var(--raised);
 }
 body header .mobile-month-step button {
+  display: grid;
+  place-items: center;
   border: 0 !important;
   border-radius: var(--control-radius) !important;
   background: transparent !important;
 }
+body header .mobile-month-step .mobile-line-icon { width: 19px; height: 19px; }
+body #content .record-more .mobile-line-icon { width: 21px; height: 21px; }
 body header .mobile-month-step button + button {
   position: relative;
 }

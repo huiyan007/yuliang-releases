@@ -86,7 +86,8 @@ public class MainActivity extends Activity {
 
  private void applySystemBars(boolean dark) {
   darkTheme = dark;
-  int color = dark ? Color.rgb(25, 33, 28) : Color.rgb(251, 252, 250);
+  // Match the WebView canvas color at the system bar insets.
+  int color = dark ? Color.rgb(18, 25, 21) : Color.rgb(241, 243, 242);
   frame.setBackgroundColor(color);
   web.setBackgroundColor(color);
   if (Build.VERSION.SDK_INT < 35) {

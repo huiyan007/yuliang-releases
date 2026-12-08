@@ -1,10 +1,30 @@
 /* Mobile presentation only. Ledger storage key and financial operations stay unchanged. */
 const mobileOriginalDownload=downloadJson;
 downloadJson=function(value,name){if(window.AndroidBackup){AndroidBackup.save(JSON.stringify(value,null,2),name);return}mobileOriginalDownload(value,name)};
-const svgPaths=['M3 10 12 3l9 7v10H3Z M9 20v-7h6v7','M12 3v18 M5 9l7-6 7 6 M5 16h14','M4 6h16v13H4Z M4 10h16 M7 15h5','M4 5h16v15H4Z M8 3v4 M16 3v4 M8 12h8 M8 16h5','M12 3 4 7v7c0 4 8 7 8 7s8-3 8-7V7Z M8 12l3 3 5-6','M3 7h18v13H3Z M3 7l3-4h12l3 4 M16 12h5v4h-5Z'];
+const mobileIconShapes = {
+ overview: '<path d="m3.5 10.2 7.1-6.1a2.1 2.1 0 0 1 2.8 0l7.1 6.1v7.9a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2zM9.1 20.1v-5.2a1.2 1.2 0 0 1 1.2-1.2h3.4a1.2 1.2 0 0 1 1.2 1.2v5.2"/>',
+ income: '<path d="M12 3.5v9m-3.5-3.4L12 12.6l3.5-3.5M7 7.7H6a2.1 2.1 0 0 0-2 1.6l-1 4.8v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4l-1-4.8a2.1 2.1 0 0 0-2-1.6h-1M3 14.4h5.2l1.8 2.3h4l1.8-2.3H21"/>',
+ spending: '<rect x="3" y="5.5" width="18" height="13" rx="2.8"/><path d="M3 10h18m-14 5h4m5.5 0h.5"/>',
+ savings: '<path d="M19.4 7.2H5.6a2.3 2.3 0 0 0-2.3 2.3v8.2A2.3 2.3 0 0 0 5.6 20h13.8a2.3 2.3 0 0 0 2.3-2.3V9.5a2.3 2.3 0 0 0-2.3-2.3ZM4.9 7.2l11.8-3.5a1.5 1.5 0 0 1 1.9 1.4v2.1m3.1 4.5h-5a2 2 0 0 0 0 4h5m-4.8-2h.1"/>',
+ previous: '<path d="m14.4 6.8-5.2 5.2 5.2 5.2"/>',
+ next: '<path d="m9.6 6.8 5.2 5.2-5.2 5.2"/>',
+ moon: '<path d="M20.6 14.6A8.7 8.7 0 0 1 9.4 3.4a8.8 8.8 0 1 0 11.2 11.2z"/><path d="M17.4 4.5v4m-2-2h4"/>',
+ sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.7v2m0 14.6v2m9.3-9.3h-2M4.7 12h-2m15.9-6.6-1.4 1.4M6.8 17.2l-1.4 1.4m13.2 0-1.4-1.4M6.8 6.8 5.4 5.4"/>',
+ sync: '<path d="M20.2 10a8.4 8.4 0 0 0-14.3-4L3.8 8.3m0-4.3v4.3h4.3m-4.3 5.7a8.4 8.4 0 0 0 14.3 4l2.1-2.3m0 4.3v-4.3h-4.3"/>',
+ settings: '<path d="M4.5 7.2h6m5 0h4m-15 9.6h4m5 0h6"/><circle cx="13" cy="7.2" r="2.5"/><circle cx="11" cy="16.8" r="2.5"/>',
+ more: '<g fill="currentColor" stroke="none"><circle cx="5.6" cy="12" r="1.35"/><circle cx="12" cy="12" r="1.35"/><circle cx="18.4" cy="12" r="1.35"/></g>',
+ help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.4 2.4 0 1 1 3.9 1.9c-1 .7-1.5 1.1-1.5 2.3"/><circle cx="12" cy="16.5" r=".9" fill="currentColor" stroke="none"/>',
+};
+const mobileNavIcons = { 0: 'overview', 1: 'income', 2: 'spending', 5: 'savings' };
+function mobileIcon(name) {
+ return '<svg viewBox="0 0 24 24" class="mobile-line-icon" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+mobileIconShapes[name]+'</svg>';
+}
 window.mobileLayout=function(){
- const labels=Array.from(document.querySelectorAll('#nav button'),b=>b.getAttribute('aria-label')||b.textContent.trim());
- document.querySelectorAll('#nav button').forEach((b,i)=>{b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+svgPaths[[0,1,2,5][i]??i]+'"/></svg><span>'+labels[i]+'</span>';b.setAttribute('aria-label',labels[i])});
+ document.querySelectorAll('#nav button').forEach(button=>{
+  const name=mobileNavIcons[button.dataset.view];
+  const icon=button.querySelector('svg');
+  if(name&&icon&&!icon.classList.contains('mobile-line-icon'))icon.outerHTML=mobileIcon(name);
+ });
  document.querySelectorAll('#content table').forEach(t=>{if(t.closest('.view-consumption .consumption-month-grid')){const wrap=t.closest('.table-scroll');wrap?.removeAttribute('tabindex');wrap?.setAttribute('aria-label','账户余额明细');return}if(t.closest('.view-consumption,#presetEditorRows,.spending-entry,.spending-review-table'))return;const heads=Array.from(t.querySelectorAll('thead th')).map(x=>x.textContent.trim());if(!heads.length)return;t.classList.add('mobile-records');t.querySelectorAll('tbody tr').forEach(r=>Array.from(r.children).forEach((c,i)=>{c.dataset.label=heads[i]||'';if(!c.textContent.trim()&&!c.querySelector('button,input'))c.classList.add('empty-cell')}))});
  document.querySelectorAll('.deposit-curve svg rect').forEach(r=>r.addEventListener('pointerdown',()=>r.dispatchEvent(new MouseEvent('mouseenter',{bubbles:true}))));
 };
@@ -15,10 +35,10 @@ const topActions=document.createElement('div');topActions.className='mobile-top-
 const monthPicker=document.getElementById('month');const monthWrap=document.createElement('div');monthWrap.className='month-picker-wrap';monthPicker.before(monthWrap);monthWrap.append(monthPicker);const monthFace=document.createElement('button');monthFace.type='button';monthFace.className='month-picker-face';monthFace.setAttribute('aria-label','选择月份');monthWrap.append(monthFace);function updateMonthFace(){const [year,monthNumber]=(monthPicker.value||'').split('-');monthFace.textContent=year+' 年 '+Number(monthNumber)+' 月';}monthFace.onclick=()=>{try{monthPicker.showPicker()}catch{monthPicker.focus();monthPicker.click()}};monthPicker.addEventListener('change',updateMonthFace);updateMonthFace();
 const monthSteps = document.createElement('div');
 monthSteps.className = 'mobile-month-step';
-for (const [step, label, glyph] of [[-1, '上个月', '‹'], [1, '下个月', '›']]) {
+for (const [step, label, icon] of [[-1, '上个月', 'previous'], [1, '下个月', 'next']]) {
  const button = document.createElement('button');
  button.type = 'button';
- button.textContent = glyph;
+ button.innerHTML = mobileIcon(icon);
  button.setAttribute('aria-label', label);
  button.onclick = () => {
   const [year, month] = selectedMonth().split('-').map(Number);
@@ -33,17 +53,17 @@ for (const [step, label, glyph] of [[-1, '上个月', '‹'], [1, '下个月', '
 }
 toolbar.append(monthSteps);
 toolbar.before(topActions);
-const syncButton=document.getElementById('syncButton');syncButton.className='mobile-sync icon-button';syncButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5M4 4v5h5M4 13a8 8 0 0 0 14 5M20 20v-5h-5"/></svg><span>同步</span>';syncButton.setAttribute('aria-label','立即同步');syncButton.onclick=()=>syncNow();topActions.append(syncButton);
+const syncButton=document.getElementById('syncButton');syncButton.className='mobile-sync icon-button';syncButton.innerHTML=mobileIcon('sync')+'<span>同步</span>';syncButton.setAttribute('aria-label','立即同步');syncButton.onclick=()=>syncNow();topActions.append(syncButton);
 const themeButton = document.createElement('button');
 themeButton.type = 'button';
 themeButton.className = 'mobile-theme icon-button';
-themeButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 6.7 6.7 0 0 0 21 12.8Z"/></svg>';
 const themeKey = 'yuliang-android-theme-v1';
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 let savedTheme = localStorage.getItem(themeKey);
 function applyMobileTheme(dark) {
  document.body.classList.toggle('dark', dark);
  document.body.classList.toggle('light', !dark);
+ themeButton.innerHTML = mobileIcon(dark ? 'sun' : 'moon');
  themeButton.setAttribute('aria-label', dark ? '切换浅色模式' : '切换深色模式');
  window.AndroidAppearance?.setDark(dark);
 }
@@ -56,8 +76,8 @@ themeButton.onclick = () => {
  applyMobileTheme(dark);
 };
 topActions.prepend(themeButton);
-const settingsButton=toolbar.querySelector('button[onclick*="page=6"]');settingsButton.className='mobile-settings icon-button';settingsButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>';settingsButton.setAttribute('aria-label','备份与设置');settingsButton.title='备份与设置';topActions.append(settingsButton);
-const moreButton=toolbar.querySelector('button[onclick*="openHeaderMenu"]');moreButton.className='mobile-more icon-button';moreButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>';moreButton.setAttribute('aria-label','更多');moreButton.title='更多';topActions.append(moreButton);
+const settingsButton=toolbar.querySelector('button[onclick*="page=6"]');settingsButton.className='mobile-settings icon-button';settingsButton.innerHTML=mobileIcon('settings');settingsButton.setAttribute('aria-label','备份与设置');settingsButton.title='备份与设置';topActions.append(settingsButton);
+const moreButton=toolbar.querySelector('button[onclick*="openHeaderMenu"]');moreButton.className='mobile-more icon-button';moreButton.innerHTML=mobileIcon('more');moreButton.setAttribute('aria-label','更多');moreButton.title='更多';topActions.append(moreButton);
 toolbar.classList.add('mobile-toolbar-source');
 // Promise bridge: network and credential encryption run off the UI thread.
 const bridgePending=new Map();let bridgeId=0;
@@ -130,7 +150,7 @@ window.mobileLayout=function(){
    }
    button.classList.add('action-source');
   }
-  const more=document.createElement('button');more.type='button';more.className='record-more';more.innerHTML='<svg width="22" height="16" viewBox="0 0 22 16" fill="currentColor" aria-hidden="true"><circle cx="4" cy="8" r="1.8"/><circle cx="11" cy="8" r="1.8"/><circle cx="18" cy="8" r="1.8"/></svg>';more.setAttribute('aria-label','更多操作');more.onclick=()=>showMobileActions((isPlan?record.querySelector('b')?.textContent:record.querySelector('.record-description')?.textContent||record.querySelector('td')?.textContent)||'记录操作',buttons);const planHeading=isPlan?record.querySelector('.plan-heading'):null;
+  const more=document.createElement('button');more.type='button';more.className='record-more';more.innerHTML=mobileIcon('more');more.setAttribute('aria-label','更多操作');more.onclick=()=>showMobileActions((isPlan?record.querySelector('b')?.textContent:record.querySelector('.record-description')?.textContent||record.querySelector('td')?.textContent)||'记录操作',buttons);const planHeading=isPlan?record.querySelector('.plan-heading'):null;
   if(record.querySelector('.receipt-ratio'))record.classList.add('receipt-record');
   const planDate=planHeading?.querySelector('small');
   const planStatus=isPlan?record.querySelector('.plan-footer .plan-received'):null;
@@ -155,7 +175,7 @@ function openMobileReceiptStatus(index) {
 }
 // Shared mobile typography, help and direct editing; no ledger mutations during layout.
 const infoDialog=document.createElement('dialog');infoDialog.id='mobileInfoDialog';infoDialog.innerHTML='<h3>存款合计说明</h3><p>净存款只汇总开启「计入总存款」的普通账户。每个账户扣除尚未使用的还款预留后，净额满 100 元才计入合计和曲线。还款专用账户可在账户明细查看。</p><button type="button">知道了</button>';document.body.append(infoDialog);infoDialog.querySelector('button').onclick=()=>infoDialog.close();infoDialog.addEventListener('click',e=>{if(e.target===infoDialog)infoDialog.close()});
-function helpButton(){const b=document.createElement('button');b.type='button';b.className='metric-help';b.textContent='?';b.setAttribute('aria-label','查看存款合计统计规则');b.onclick=()=>infoDialog.showModal();return b}
+function helpButton(){const b=document.createElement('button');b.type='button';b.className='metric-help';b.innerHTML=mobileIcon('help');b.setAttribute('aria-label','查看存款合计统计规则');b.onclick=()=>infoDialog.showModal();return b}
 function bindAmountEdit(target,original){if(!target||!original||target.querySelector('.amount-edit-target'))return;const button=document.createElement('button');button.type='button';button.className='amount-edit-target';button.setAttribute('aria-label','点击编辑金额');while(target.firstChild)button.append(target.firstChild);const hint=document.createElement('span');hint.className='amount-edit-hint';hint.textContent='!';hint.setAttribute('aria-hidden','true');button.append(hint);button.onclick=()=>original.click();target.append(button)}
 const coordinatedMobileLayout=window.mobileLayout;
 window.mobileLayout=function(){
