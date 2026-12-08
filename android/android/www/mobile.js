@@ -420,7 +420,15 @@ function arrangeMobileWorkspace() {
   const analysis = content.querySelector('.compact-main-grid > .spending-analysis-panel');
   const daily = content.querySelector('.compact-main-grid > .compact-daily-panel');
   if (analysis && daily && analysis.previousElementSibling !== daily) analysis.before(daily);
-
+ } else if (page === 6) {
+  const settings = content.querySelector('.settings-sheet');
+  const rows = settings?.querySelectorAll(
+   ':scope > [aria-labelledby="settingsUpdate"], :scope > [aria-labelledby="settingsPayments"], :scope > #balanceReminderSettings');
+  if (!rows?.length) return;
+  const group = document.createElement('div');
+  group.className = 'settings-quick-group';
+  rows[0].before(group);
+  group.append(...rows);
  }
 }
 

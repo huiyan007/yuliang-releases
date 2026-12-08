@@ -299,8 +299,7 @@ body #content :is(.overview-cards, .view-5 > .three-cards) > .card:first-child .
   border-color: var(--balance-label) !important;
   background: transparent !important;
 }
-body header .month-picker-wrap .month-picker-face,
-body header .mobile-month-step button {
+body header .month-picker-wrap .month-picker-face {
   border-radius: var(--control-radius) !important;
   background: var(--raised) !important;
 }
@@ -341,10 +340,7 @@ body #content #balanceReminderSettings #balanceReminderEnabled:checked + .balanc
   border-color: var(--green);
 }
 
-body .app-eyebrow {
-  color: var(--green) !important;
-  font-weight: 650;
-}
+body header .app-eyebrow { display: none !important; }
 body #nav button {
   -webkit-tap-highlight-color: transparent;
 }
@@ -354,4 +350,49 @@ body #nav button[aria-current="page"] {
 body[data-page="6"] header > .mobile-toolbar-source,
 body[data-page="6"] .mobile-sync-status {
   display: none !important;
+}
+
+body header .mobile-month-step {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--raised);
+}
+body header .mobile-month-step button {
+  border: 0 !important;
+  border-radius: var(--control-radius) !important;
+  background: transparent !important;
+}
+body header .mobile-month-step button + button {
+  position: relative;
+}
+body header .mobile-month-step button + button::before {
+  content: "";
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 1px;
+  background: var(--line);
+}
+body #content .overview-cards > .card:nth-child(n+2),
+body #content.view-5 > .three-cards > .card:nth-child(n+2) {
+  border-left-color: transparent !important;
+}
+body #content .settings-quick-group {
+  display: flex;
+  flex-direction: column;
+  padding-inline: 15px;
+  min-width: 0;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--group-radius);
+}
+body #content .settings-quick-group > .settings-section {
+  padding: 13px 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+body #content .settings-quick-group > .settings-section:not(:first-child) {
+  border-top: 1px solid var(--line) !important;
 }

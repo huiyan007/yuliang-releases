@@ -1,20 +1,20 @@
 /* Approved mobile presentation. Financial operations remain in the shared core. */
 :root {
-  --bg: #edf3ef;
-  --surface: #f8fbf8;
+  --bg: #f1f3f2;
+  --surface: #fafcfb;
   --raised: #fff;
   --ink: #1a2922;
   --muted: #596960;
   --quiet: #84928a;
-  --line: #dbe5de;
+  --line: #e0e7e2;
   --green: #235f47;
   --soft: #e1eee6;
   --orange: #985330;
   --group-radius: 20px;
   --control-radius: 12px;
-  --balance-fill: radial-gradient(ellipse at 100% 0, #397567, transparent 75%), #164538;
-  --balance-ink: #f6fffa;
-  --balance-label: #d0e6d9;
+  --balance-fill: #e5efe9;
+  --balance-ink: #193d31;
+  --balance-label: #446355;
 }
 body.dark {
   color-scheme: dark;
@@ -28,7 +28,9 @@ body.dark {
   --green: #a4d7b9;
   --soft: #2c4638;
   --orange: #edaa83;
-  --balance-fill: radial-gradient(ellipse at 100% 0, #326457, transparent 75%), #1c473a;
+  --balance-fill: #253d32;
+  --balance-ink: #edf8f0;
+  --balance-label: #b5d3c2;
 }
 body.light{color-scheme:light}
 html{background:var(--bg)!important;scroll-padding-bottom:90px}
