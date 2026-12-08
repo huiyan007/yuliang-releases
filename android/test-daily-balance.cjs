@@ -10,26 +10,58 @@ async function verifyDailyBalance() {
     const url = pathToFileURL(path.join(__dirname, 'android/www/index.html')).href;
     await tab.goto(url);
     const today = await tab.evaluate(() => localDay());
-    const older = await tab.evaluate(() => shiftDay(localDay(), -2));
-    const save = async (date, amount) => {
-      await tab.locator('#dailyBalanceDate').fill(date);
-      await tab.locator('#dailyBalanceAmount').fill(amount);
+    const yesterday = await tab.evaluate(() => shiftDay(localDay(), -1));
+    const legacy = await tab.evaluate(() => shiftDay(localDay(), -2));
+    await tab.evaluate(date => commitFinance({ ...data, dailyBalances: [{ date, amountCents: 49000 }] }), legacy);
+    const date = tab.locator('#dailyBalanceDate');
+    const channel = key => tab.locator(`[data-balance-channel="${key}"]`);
+    const carry = key => tab.locator(`[data-balance-carry="${key}"]`);
+    const total = tab.locator('#dailyBalanceTotal');
+    const save = async () => {
       await tab.getByRole('button', { name: '保存余额', exact: true }).click();
       await tab.locator('#modal').waitFor({ state: 'hidden' });
     };
     await tab.locator('#content').getByText('今日余额待录').waitFor();
     await tab.evaluate(() => openDailyBalanceLog());
-    assert.equal(await tab.locator('#dailyBalanceDate').inputValue(), today);
-    await save(today, '500');
+    assert.equal(await date.inputValue(), today);
+    assert(await carry('wechat1').isDisabled());
+    await date.fill(legacy);
+    assert.equal(await tab.locator('#dailyBalanceAmount').inputValue(), '490');
+    await save();
+    await tab.evaluate(() => openDailyBalanceLog());
+    await date.fill(yesterday);
+    assert(await carry('wechat1').isDisabled());
+    await channel('wechat1').fill('100.01');
+    await channel('wechat2').fill('0');
+    await channel('alipay').fill('199.99');
+    await channel('bank').fill('200');
+    assert.equal(await total.textContent(), '¥ 500.00');
+    await save();
+    await tab.evaluate(() => openDailyBalanceLog());
+    await channel('wechat1').fill('110.01');
+    for (const [key, expected] of [['bank', '200.00'], ['wechat2', '0.00'], ['alipay', '199.99']]) {
+      await carry(key).click();
+      assert.equal(await channel(key).inputValue(), expected);
+      assert.equal(await channel('wechat1').inputValue(), '110.01');
+    }
+    assert.equal(await total.textContent(), '¥ 510.00');
+    await save();
     assert.equal(await tab.locator('#content').getByText('今日余额待录').count(), 0);
-    await tab.evaluate(() => openDailyBalanceLog());
-    await save(today, '510');
-    await tab.evaluate(() => openDailyBalanceLog());
-    await save(older, '490');
     await tab.reload();
     assert.deepEqual(await tab.evaluate(() => data.dailyBalances), [
-      { date: older, amountCents: 49000 }, { date: today, amountCents: 51000 },
+      { date: legacy, amountCents: 49000 },
+      { date: yesterday, amountCents: 50000, channelCents: { wechat1: 10001, wechat2: 0, alipay: 19999, bank: 20000 } },
+      { date: today, amountCents: 51000, channelCents: { wechat1: 11001, wechat2: 0, alipay: 19999, bank: 20000 } },
     ]);
+    await tab.evaluate(day => openDailyBalanceLog(day), today);
+    assert.equal(await channel('wechat1').inputValue(), '110.01');
+    await carry('wechat1').click();
+    assert.equal(await total.textContent(), '¥ 500.00');
+    await date.fill(legacy);
+    await tab.getByRole('button', { name: '改为分渠道录入' }).click();
+    assert.equal(await channel('wechat1').inputValue(), '');
+    assert.match(await tab.locator('#dailyBalanceEditor').innerText(), /490\.00/);
+    await tab.evaluate(() => modal.close());
     assert.equal(await tab.evaluate(() => (data.consumptionMonths || []).length), 0);
     await tab.evaluate(() => { page = 2; render(); });
     await tab.getByRole('button', { name: '余额走势', exact: true }).tap();
@@ -51,7 +83,7 @@ async function verifyDailyBalance() {
     await tab.locator('#consumeDate').fill(today);
     await tab.locator('#dailyBalanceCarry button').click();
     assert.equal(await tab.locator('#consume-total').inputValue(), '510');
-    await tab.locator('#consumeDate').fill(older);
+    await tab.locator('#consumeDate').fill(legacy);
     assert.equal(await tab.locator('#consume-total').inputValue(), '');
     assert.equal(await tab.evaluate(() => (data.consumptionMonths || []).length), 0);
     console.log('PASS daily balance entry, correction, reload, touch chart and checkpoint carry');

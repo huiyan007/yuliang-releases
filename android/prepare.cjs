@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.19';
+const version = '3.3.20';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -107,11 +107,28 @@ app = replace(app,
   '<button type="button" data-compact-action="categories" onclick="openSpendingAnalysisDetails()">分类详情</button>',
   '<button type="button" data-compact-action="categories" onclick="openSpendingAnalysisDetails()">分类详情</button><button type="button" onclick="openOcrImport()">识别截图</button>');
 
-// Start at the current local day on mobile. Explicit notification dates still win.
-app = replace(app, 'const today=localDay(),m=selectedMonth();', 'const today=localDay();');
-app = replace(app, 'const initial=date||(m<today.slice(0,7)?monthEnd(m):today);', 'const initial=date||today;');
+// Keep the shared trend, checkpoint carry and storage while extending Android entry.
+const dailyBalanceEditor = /function openDailyBalanceLog\(date\)\{[\s\S]*?(?=function mountDailyBalanceCarry\(\))/;
+assert(dailyBalanceEditor.test(app), 'Missing daily balance editor.');
+app = app.replace(dailyBalanceEditor, () => read(path.join(root, 'mobile-daily-balance.js')).trimEnd() + '\n\n');
+app = replace(app, '    dates.add(entry.date);\n  }\n}\n\nfunction dailyBalanceFor',
+  '    validateAndroidDailyBalanceChannels(entry);\n    dates.add(entry.date);\n  }\n}\n\nfunction dailyBalanceFor');
 // A partially recorded checkpoint must not hide a valid checkpoint on the same day.
 app = replace(app, '[month?.end,month?.mid].find(row=>row?.date===date)', '[month?.end,month?.mid].find(row=>row?.date===date&&consumptionBalanceTotal(row.balances,\'daily\')!==null)');
+
+// Android timeline entries use a list with independent labels and amounts.
+app = replace(app, `  const rows=sorted.map(event=>row([event.date,esc(event.name),money(event.amount),
+    \`<span class="\${event.balance<0?'negative':''}">\${money(event.balance)}</span>\`]));
+  return panel('本月资金时间线 · 按到账日',table(['日期','项目','变动','计划余额'],rows),`,
+  `  const rows=sorted.map(event=>\`<li>
+    <div class="mobile-timeline-context"><strong>\${esc(event.name)}</strong><time datetime="\${esc(event.date)}">\${event.date.slice(5).replace('-', ' / ')}</time></div>
+    <dl class="mobile-timeline-amounts">
+      <div><dt>变动</dt><dd>\${money(event.amount)}</dd></div>
+      <div><dt>计划余额</dt><dd class="\${event.balance<0?'negative':''}">\${money(event.balance)}</dd></div>
+    </dl>
+  </li>\`).join('');
+  return panel('本月资金时间线 · 按到账日', '<ul class="mobile-finance-timeline">'+rows+'</ul>',`);
+
 // Android has no tray/window-close setting and uses a native APK installer.
 app = replace(app, '    ${updatePanel()}', `    \${updatePanel()}
     <section class="settings-section settings-row" aria-labelledby="settingsPayments">

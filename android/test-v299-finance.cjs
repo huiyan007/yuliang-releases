@@ -30,7 +30,10 @@ function fixture() {
       { id: 'debt-a', name: '测试扣款 A', date: month + '-13', amount: 50, paid: false },
     ],
     depositEntries: [], transfers: [],
-    dailyBalances: [{ date: month + '-15', amountCents: 50100 }, { date: month + '-17', amountCents: 50300 }],
+    dailyBalances: [
+      { date: month + '-15', amountCents: 50100 },
+      { date: month + '-17', amountCents: 50300, channelCents: { wechat1: 10000, wechat2: 8000, alipay: 0, bank: 32300 } },
+    ],
     distributionMemos: [{ kind: 'receipt', target: 'early', month, note: '测试计划', items: [{ name: '日常消费', amount: 70000 }] }],
     incomeReceipts: [
       receipt('previous', '2026-10-31', [allocation('prior-pocket', '耍朋友荷包', 60, 'expense', { pocketDate: month + '-03' })]),
@@ -92,6 +95,7 @@ function initialize(runtime) {
     localStorage.setItem(KEY,JSON.stringify(data));
     month.value='2026-11';
   `);
+  assert.deepEqual(JSON.parse(runtime.run('JSON.stringify(data.dailyBalances)')), fixture().dailyBalances);
   assert.equal(runtime.run("saveAccountTransfer({fromAccountId:'A',toAccountId:'B',amount:700,date:'2026-11-08',purpose:'测试预留资金划转'})"), true, runtime.ctx.messages.join(' / '));
   assert.equal(runtime.run("saveDebtPayment(0,'B','2026-11-12')"), true, runtime.ctx.messages.join(' / '));
   assert.equal(runtime.run("saveDebtPayment(1,'A','2026-11-13')"), true, runtime.ctx.messages.join(' / '));

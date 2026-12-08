@@ -402,62 +402,57 @@ body #content .settings-quick-group > .settings-section:not(:first-child) {
   border-top: 1px solid var(--line) !important;
 }
 
-/* Stack the context and amounts on narrow detail views. */
-body #content .overview-right-body > .panel:has(.timeline-compact) {
+body #content .overview-right-body > .panel:has(.mobile-finance-timeline) {
   padding: 0;
   margin-top: 14px;
   background: transparent;
   border: 0;
 }
-body #content table.timeline-compact tbody tr {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  grid-template-rows: auto auto;
-  gap: 7px 12px !important;
-  padding: 10px !important;
+.mobile-finance-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  container-type: inline-size;
 }
-body #content table.timeline-compact tbody td {
+.mobile-finance-timeline > li {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mobile-finance-timeline > li:last-child { border-bottom: 0; }
+.mobile-timeline-context {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.mobile-timeline-context strong {
   min-width: 0;
-  font-size: 13px !important;
   overflow-wrap: anywhere;
 }
-body #content table.timeline-compact tbody td:nth-child(1) {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  font-size: 11px !important;
-  color: var(--muted) !important;
-  font-weight: 400 !important;
-}
-body #content table.timeline-compact tbody td:nth-child(2) {
-  grid-column: 1 / -1 !important;
-  grid-row: 1 !important;
-  padding-inline-end: 53px !important;
-  color: var(--ink) !important;
-  font-weight: 650;
-}
-body #content table.timeline-compact tbody td:nth-child(n+3)::before {
-  display: block !important;
-  content: attr(data-label);
+.mobile-timeline-context time,
+.mobile-timeline-amounts dt {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 400;
+  font-size: .86em;
 }
-body #content table.timeline-compact tbody td:nth-child(n+3) {
-  grid-row: 2 !important;
+.mobile-timeline-context time { white-space: nowrap; }
+.mobile-timeline-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+}
+.mobile-timeline-amounts > div { flex: 1 0 max-content; }
+.mobile-timeline-amounts > div:last-child { text-align: end; }
+.mobile-timeline-amounts dd {
+  margin: 2px 0 0;
   font-variant-numeric: tabular-nums;
+  font-size: min(1em, 8cqi);
   font-weight: 650;
-  color: var(--ink) !important;
-  white-space: normal !important;
-}
-body #content table.timeline-compact tbody td:nth-child(3) {
-  grid-column: 1 !important;
-  justify-content: flex-start !important;
-  text-align: start;
-}
-body #content table.timeline-compact tbody td:last-child {
-  grid-column: 2 !important;
-  align-items: flex-end !important;
-  text-align: end;
+  white-space: nowrap;
 }
 
 body #modal .compact-detail-view,
@@ -472,13 +467,14 @@ body #modal .unified-daily-panel .unified-section-heading {
 }
 body #modal .unified-daily-panel .panel-tools {
   display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 68px), 1fr));
   width: 100%;
 }
 body #modal .unified-daily-panel .panel-tools button {
   width: 100%;
-  font-size: 12px;
-  white-space: normal;
+  min-width: 0;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
 }
 body #modal .mobile-balance-checkpoints,
 body #modal .compact-period-details {
@@ -494,14 +490,14 @@ body #modal .compact-period-details > div {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--raised);
+  container-type: inline-size;
 }
-body #modal .mobile-balance-heading,
-body #modal .mobile-balance-checkpoint dl,
-body #modal .compact-period-details > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+body #modal .mobile-balance-heading {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 3px 8px;
+  justify-content: space-between;
+  gap: 4px 8px;
 }
 body #modal .mobile-balance-heading h4 { margin: 0; }
 body #modal .mobile-balance-heading small,
@@ -512,8 +508,15 @@ body #modal .mobile-balance-checkpoint dd {
   min-width: 0;
   text-align: end;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  font-size: min(1em, 8cqi);
+  white-space: nowrap;
+}
+body #modal .mobile-balance-checkpoint dl,
+body #modal .compact-period-details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: 3px 8px;
 }
 body #modal .mobile-balance-checkpoint dl {
   margin: 7px 0 0;
@@ -550,7 +553,7 @@ body #modal .mobile-funding-table thead {
 body #modal .mobile-funding-table tbody { display: block; }
 body #modal .mobile-funding-table tr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 2px 10px;
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
@@ -584,4 +587,5 @@ body #modal .mobile-funding-table td:last-child {
   text-align: end;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
+  white-space: nowrap !important;
 }

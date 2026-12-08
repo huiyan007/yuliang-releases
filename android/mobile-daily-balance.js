@@ -1,0 +1,122 @@
+const dailyBalanceChannels = [
+  ['wechat1', '微信 1'],
+  ['wechat2', '微信 2'],
+  ['alipay', '支付宝'],
+  ['bank', '银行卡'],
+];
+
+function validateAndroidDailyBalanceChannels(entry) {
+  const channels = entry.channelCents;
+  if (channels === undefined) return;
+  if (!consumptionObject(channels) || Object.keys(channels).length !== dailyBalanceChannels.length)
+    throw Error('每日余额的渠道记录格式无效。');
+  const values = dailyBalanceChannels.map(([key]) => channels[key]);
+  if (values.some(value => !Number.isSafeInteger(value) || value < 0 || value > consumptionMoneyLimit * 100) ||
+      values.reduce((total, value) => total + value, 0) !== entry.amountCents)
+    throw Error('每日余额的渠道金额与合计不符。');
+}
+
+function openDailyBalanceLog(date) {
+  const today = localDay();
+  const snapshot = JSON.stringify(data);
+  const amountAttrs = `type="number" inputmode="decimal" min="0" max="${consumptionMoneyLimit}" step="0.01" required`;
+  modal.classList.remove('compact-detail-dialog');
+  modal.classList.add('wide-dialog');
+  formTitle.textContent = '每日余额';
+  document.getElementById('modalSubmit').textContent = '保存余额';
+  fields.innerHTML = `<div class="daily-balance-log">
+    <label class="daily-balance-date">余额日期<input id="dailyBalanceDate" type="date" required max="${today}" value="${esc(date || today)}"></label>
+    <div id="dailyBalanceEditor"></div>
+    <p class="negative" id="dailyBalanceError" role="alert"></p>
+    <h4>截至所选日的近 7 天</h4><div id="dailyBalanceTrend"></div>
+  </div>`;
+  const dateInput = fields.querySelector('#dailyBalanceDate');
+  const editor = fields.querySelector('#dailyBalanceEditor');
+  const error = fields.querySelector('#dailyBalanceError');
+  const trend = fields.querySelector('#dailyBalanceTrend');
+
+  function showChannels(day, current) {
+    const previous = dailyBalanceFor(shiftDay(day, -1));
+    const previousChannels = previous?.channelCents;
+    const observed = observedDailyBalance(day);
+    const carryNote = previousChannels ? '' :
+      previous ? '前一天仅有余额合计，需手动填写各项。' : '前一天没有分渠道记录。';
+    editor.innerHTML = `<div class="daily-balance-channels">
+      ${!current ? '<p class="muted">金额以元为单位，没有余额的账户填 0。</p>' : ''}
+      ${dailyBalanceChannels.map(([key, label]) => `<div class="daily-balance-channel">
+        <label>${label}<input ${amountAttrs} data-balance-channel="${key}" aria-label="${label}余额（元）"></label>
+        <button type="button" data-balance-carry="${key}" aria-label="${label}沿用前一天" ${previousChannels ? '' : 'disabled'}>沿用前一天</button>
+      </div>`).join('')}
+      <div class="daily-balance-total"><span id="dailyBalanceTotalLabel">余额合计</span><output id="dailyBalanceTotal" aria-labelledby="dailyBalanceTotalLabel">—</output></div>
+      ${observed && !current ? `<p class="muted">${esc(observed.source)}合计 ${money(observed.amountCents / 100)}</p>` : ''}
+      ${carryNote ? `<p class="muted">${carryNote}</p>` : ''}
+    </div>`;
+    const total = editor.querySelector('#dailyBalanceTotal');
+    const inputs = [...editor.querySelectorAll('[data-balance-channel]')];
+    const updateTotal = () => {
+      const filled = inputs.filter(input => input.value !== '');
+      if (!filled.length || inputs.some(input => input.validity.badInput || (input.value !== '' && !input.validity.valid))) {
+        total.value = '—';
+        return;
+      }
+      total.value = money(filled.reduce((sum, input) => sum + cents(readMoney(input.value)), 0) / 100);
+    };
+    for (const input of inputs) {
+      const key = input.dataset.balanceChannel;
+      if (current) input.value = (current[key] / 100).toFixed(2);
+      input.oninput = updateTotal;
+      if (previousChannels) editor.querySelector(`[data-balance-carry="${key}"]`).onclick = () => {
+        input.value = (previousChannels[key] / 100).toFixed(2);
+        updateTotal();
+      };
+    }
+    updateTotal();
+  }
+
+  function refresh() {
+    error.textContent = '';
+    editor.replaceChildren();
+    trend.replaceChildren();
+    const day = dateInput.value;
+    if (!validDate(day) || day > today) return;
+    const existing = dailyBalanceFor(day);
+    if (existing && !existing.channelCents) {
+      editor.innerHTML = `<div class="daily-balance-legacy">
+        <label>余额合计（元）<input id="dailyBalanceAmount" ${amountAttrs} value="${existing.amountCents / 100}"></label>
+        <button type="button">改为分渠道录入</button>
+      </div>`;
+      editor.querySelector('button').onclick = () => showChannels(day);
+    } else showChannels(day, existing?.channelCents);
+    trend.innerHTML = dailyBalanceTrend(day);
+  }
+
+  dateInput.oninput = refresh;
+  form.onsubmit = event => {
+    event.preventDefault();
+    try {
+      ensureEditorFresh(snapshot);
+      const day = dateInput.value;
+      if (!validDate(day) || day > today) throw Error('请填写有效日期。');
+      const record = { date: day, amountCents: 0 };
+      const legacy = editor.querySelector('#dailyBalanceAmount');
+      if (legacy) record.amountCents = cents(readMoney(legacy.value));
+      else {
+        record.channelCents = Object.fromEntries(dailyBalanceChannels.map(([key]) => [
+          key, cents(readMoney(editor.querySelector(`[data-balance-channel="${key}"]`).value)),
+        ]));
+        record.amountCents = Object.values(record.channelCents).reduce((total, value) => total + value, 0);
+      }
+      if (record.amountCents > cents(consumptionMoneyLimit)) throw Error('余额合计不能超过 ' + money(consumptionMoneyLimit) + '。');
+      const next = structuredClone(data);
+      next.dailyBalances = (next.dailyBalances || []).filter(entry => entry.date !== day)
+        .concat(record).sort((a, b) => a.date.localeCompare(b.date));
+      if (commitFinance(next)) modal.close();
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.scrollIntoView({ block: 'nearest' });
+    }
+  };
+  refresh();
+  modal.showModal();
+  fields.scrollTop = 0;
+}

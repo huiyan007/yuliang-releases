@@ -1,11 +1,26 @@
-.daily-balance-log{display:grid;gap:12px}
+.daily-balance-log{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .daily-balance-log p,.daily-balance-log h4{margin:0}
+#fields .daily-balance-log label{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;margin:0;
+}
+#fields .daily-balance-log input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0}
+.daily-balance-channels,.daily-balance-legacy{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.daily-balance-channel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.daily-balance-log button{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.daily-balance-log button:disabled{opacity:.5}
+.daily-balance-total{
+  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 8px;
+  padding:10px 12px;border-radius:10px;background:var(--soft);color:var(--green);
+}
+.daily-balance-total output{font-size:1.15em;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#dailyBalanceError:empty{display:none}
 .daily-balance-trend{display:block;width:100%;height:auto;max-height:150px;background:#f6faf7;border-radius:8px}
 .daily-balance-trend text{fill:#647e70;font-size:12px}
 .daily-balance-line{stroke:#267457;stroke-width:2}
 .daily-balance-dot{fill:#267457;stroke:white;stroke-width:1.5}
 .daily-balance-history{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}
-.daily-balance-history li{display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid #edf1ed}
+.daily-balance-history li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:5px 8px;border-bottom:1px solid var(--line)}
+.daily-balance-history strong{white-space:nowrap}
 #dailyBalanceCarry{margin:6px 0}
 .compact-panel-heading .daily-balance-actions{display:flex;gap:6px;flex-wrap:wrap}
 

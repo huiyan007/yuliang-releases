@@ -409,14 +409,6 @@ monthDialog.addEventListener('click', event => {
 
 function arrangeMobileWorkspace() {
  if (page === 0) {
-  const timeline = content.querySelector('#financeTimelineSort')?.closest('.panel')?.querySelector('table');
-  timeline?.classList.add('timeline-compact');
-  for (const cell of timeline?.querySelectorAll('tbody td:first-child') || []) {
-   const date = cell.textContent.trim();
-   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-   cell.textContent = date.slice(5).replace('-', ' / ');
-   cell.setAttribute('aria-label', date);
-  }
   const chart = content.querySelector(':scope > .overview-panel');
   const attention = content.querySelector(':scope > .overview-right');
   if (!chart || !attention) return;
