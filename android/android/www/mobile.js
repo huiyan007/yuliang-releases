@@ -405,7 +405,9 @@ function arrangeMobileWorkspace() {
   const summary = content.querySelector(':scope > .income-integrated-summary');
   const trend = summary?.querySelector('.income-integrated-trend');
   const register = content.querySelector('.income-record-toolbar button[onclick="edit(\'incomeReceipts\')"]');
-  if (!trend || !register) return;
+  const receiptPanel = register?.closest('.panel');
+  const plansPanel = content.querySelector('.income-plan-list')?.closest('.panel');
+  if (!trend || !receiptPanel || !plansPanel) return;
   const actions = document.createElement('div');
   actions.className = 'mobile-income-actions';
   const preset = trend.querySelector('.income-integrated-preset');
@@ -413,16 +415,13 @@ function arrangeMobileWorkspace() {
   if (preset?.firstElementChild) actions.append(preset.firstElementChild);
   preset?.remove();
   summary.append(actions);
-  const receiptPanel = content.querySelector('.income-record-toolbar').closest('.panel');
-  receiptPanel.after(trend);
+  plansPanel.before(receiptPanel);
+  plansPanel.after(trend);
  } else if (page === 2) {
   const analysis = content.querySelector('.compact-main-grid > .spending-analysis-panel');
   const daily = content.querySelector('.compact-main-grid > .compact-daily-panel');
   if (analysis && daily && analysis.previousElementSibling !== daily) analysis.before(daily);
- } else if (page === 5) {
-  const trend = content.querySelector(':scope > .deposit-chart');
-  const accounts = content.querySelector(':scope > .deposit-accounts');
-  if (trend && accounts && trend.previousElementSibling !== accounts) trend.before(accounts);
+
  }
 }
 

@@ -38,12 +38,11 @@ async function verifyWorkspaceOrder() {
 
       await tab.getByRole('button', { name: '收入', exact: true }).tap();
       const plans = tab.locator('.income-plan-list');
-      const receipts = tab.locator('.income-record-toolbar');
-      await above('.income-integrated-summary', '.income-plan-list');
-      await above('.income-plan-list', '.income-record-toolbar');
+      await above('.income-integrated-summary', '.income-record-toolbar');
+      await above('.income-record-toolbar', '.income-plan-list');
       const trend = tab.locator('.income-integrated-trend');
       assert(await trend.locator('.annual-trend').isVisible());
-      assert((await receipts.boundingBox()).y < (await trend.boundingBox()).y);
+      await above('.income-plan-list', '.income-integrated-trend');
       const register = tab.getByRole('button', { name: /登记收入/ });
       assert.equal(await register.count(), 1);
       await register.tap();
@@ -58,7 +57,7 @@ async function verifyWorkspaceOrder() {
       await tab.evaluate(() => modal.close());
 
       await tab.getByRole('button', { name: '存款', exact: true }).tap();
-      await above('.deposit-accounts', '.deposit-chart');
+      await above('.deposit-chart', '.deposit-accounts');
       await tab.getByRole('button', { name: '账户互转', exact: true }).first().tap();
       assert(await tab.locator('#modal').isVisible());
       await tab.evaluate(() => modal.close());
