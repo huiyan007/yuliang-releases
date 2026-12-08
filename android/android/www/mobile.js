@@ -124,7 +124,6 @@ if(window.AndroidSync)nativeCall('/config').then(c=>{window.syncReady=!!c.hasPas
 
 const mobileStatus=document.createElement('div');mobileStatus.className='mobile-sync-status';document.querySelector('header').after(mobileStatus);const badge=document.getElementById('syncBadge');const updateStatus=()=>{mobileStatus.textContent=badge.textContent==='未连接同步服务'?'账本保存在手机 · 在设置中连接坚果云':badge.textContent};new MutationObserver(updateStatus).observe(badge,{childList:true,subtree:true,characterData:true});updateStatus();
 
-const comfortableMobileLayout=window.mobileLayout;window.mobileLayout=function(){comfortableMobileLayout();document.querySelectorAll('#content .panel').forEach(panel=>{if(panel.querySelector('h3')?.textContent.includes('本月资金时间线'))panel.querySelector('table')?.classList.add('timeline-compact')})};window.mobileLayout();
 // Presentation adapter: actions delegate to the existing buttons and financial handlers.
 const actionSheet=document.createElement('dialog');actionSheet.id='mobileActionSheet';actionSheet.innerHTML='<div class="sheet-grip"></div><h3></h3><div class="sheet-options"></div><button class="sheet-cancel" type="button">取消</button>';document.body.append(actionSheet);actionSheet.querySelector('.sheet-cancel').onclick=()=>actionSheet.close();actionSheet.addEventListener('click',e=>{if(e.target===actionSheet)actionSheet.close()});
 function showMobileActions(title,buttons){const box=actionSheet.querySelector('.sheet-options');box.replaceChildren();actionSheet.querySelector('h3').textContent=title;for(const original of buttons){const b=document.createElement('button');b.type='button';let label=original.textContent.trim();if(original.classList.contains('status-toggle')||original.classList.contains('plan-received'))label=original.getAttribute('title')||('切换状态 · '+label);b.textContent=label;b.disabled=original.disabled;if(original.classList.contains('danger-button')||label.includes('删除'))b.classList.add('danger-button');b.onclick=()=>{actionSheet.close();original.click()};box.append(b)}actionSheet.showModal()}
@@ -192,7 +191,6 @@ window.mobileLayout=function(){
   }
  }
  document.querySelectorAll('.touch-record').forEach(record=>{const edit=Array.from(record.querySelectorAll('button.action-source')).find(b=>/编辑/.test(b.textContent));const money=record.querySelector('td.record-money')||record.querySelector('.plan-heading strong');bindAmountEdit(money,edit)});
- document.querySelectorAll('.timeline-compact td:first-child').forEach(td=>{const value=td.textContent.trim();if(/^\d{4}-\d{2}-\d{2}$/.test(value)){td.textContent=value.slice(5).replace('-',' / ');td.setAttribute('aria-label',value);td.title=value}});
  document.querySelectorAll('.deposit-accounts .touch-record').forEach(record=>{const name=Array.from(record.querySelectorAll('td')).find(td=>td.dataset.label?.includes('开户行'));if(name)name.classList.add('account-name');const number=record.querySelector('td:first-child');if(number)number.classList.add('account-number')});
  fitSummaryAmounts();
 };window.mobileLayout();
@@ -411,6 +409,14 @@ monthDialog.addEventListener('click', event => {
 
 function arrangeMobileWorkspace() {
  if (page === 0) {
+  const timeline = content.querySelector('#financeTimelineSort')?.closest('.panel')?.querySelector('table');
+  timeline?.classList.add('timeline-compact');
+  for (const cell of timeline?.querySelectorAll('tbody td:first-child') || []) {
+   const date = cell.textContent.trim();
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+   cell.textContent = date.slice(5).replace('-', ' / ');
+   cell.setAttribute('aria-label', date);
+  }
   const chart = content.querySelector(':scope > .overview-panel');
   const attention = content.querySelector(':scope > .overview-right');
   if (!chart || !attention) return;
@@ -460,6 +466,39 @@ function arrangeMobileWorkspace() {
   group.append(...rows);
  }
 }
+
+const openSharedCompactDetails = openCompactDetails;
+openCompactDetails = function (kind) {
+ openSharedCompactDetails(kind);
+ const view = fields.querySelector('.compact-detail-view');
+ if (!view || kind === 'annual') return;
+ const dailyTable = view.querySelector('.unified-daily-panel table');
+ if (dailyTable) {
+  const channels = [...dailyTable.tBodies[0].rows];
+  const groups = [...dailyTable.tHead.rows[0].cells].slice(1).map((header, index) => {
+   const column = index + 1;
+   const title = header.firstChild.textContent;
+   const date = header.querySelector('small')?.textContent;
+   const total = dailyTable.tFoot.rows[0].cells[column].textContent;
+   const balances = channels.map(row => ({
+    label: row.cells[0].textContent,
+    amount: row.cells[column].textContent,
+   }));
+   return '<section class="mobile-balance-checkpoint"><div class="mobile-balance-heading"><div><h4>'+
+    esc(title)+'</h4><small>'+esc(date || '')+'</small></div><strong aria-label="余额合计 '+esc(total)+'">'+esc(total)+'</strong></div>'+
+    (balances.some(item=>item.amount.trim()!=='—')?'<dl>'+balances.map(item=>'<dt>'+esc(item.label)+'</dt><dd>'+
+    esc(item.amount)+'</dd>').join('')+'</dl>':'')+'</section>';
+  });
+  const checkpoints = document.createElement('div');
+  checkpoints.className = 'mobile-balance-checkpoints';
+  checkpoints.innerHTML = groups.join('');
+  dailyTable.closest('.table-scroll').replaceWith(checkpoints);
+ }
+ for (const table of view.querySelectorAll('table')) {
+  table.classList.add('mobile-funding-table');
+  table.closest('.table-scroll')?.removeAttribute('tabindex');
+ }
+};
 
 const baseMobileLayout = window.mobileLayout;
 window.mobileLayout = () => {

@@ -219,8 +219,6 @@ body #content .todo-value {
 }
 body #content .todo-more-note { margin: 9px 0 0; }
 body #content .todo-empty { display: grid; gap: 4px; padding: 12px 0 0; }
-body #content .timeline-compact tr { grid-template-columns: minmax(40px, .6fr) minmax(0, 1.4fr) repeat(2,minmax(0, 1fr)) !important; }
-body #content .timeline-compact td { grid-column: auto !important; grid-row: auto !important; font-size: 11px !important; }
 
 /* Income, subsidy and account records */
 body #content.view-1 > .panel, body #content.view-5 > .deposit-accounts { min-height: 0 !important; }
