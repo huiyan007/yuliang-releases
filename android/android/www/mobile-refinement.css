@@ -276,29 +276,26 @@ body #content > .income-integrated-trend {
   border-radius: var(--group-radius);
 }
 
-/* Mobile financial summaries and grouped settings. */
-body #content .overview-cards > .card:first-child,
-body #content.view-5 > .three-cards > .card:first-child {
+/* Shared net savings card for the overview and savings pages. */
+body #content .cards > .card.net-savings-card:first-child {
   padding: 20px 17px !important;
   background: var(--balance-fill) !important;
   color: var(--balance-ink) !important;
-  border-bottom-color: transparent !important;
+  border-bottom: 0 !important;
 }
-body #content .overview-cards > .card:first-child strong,
-body #content.view-5 > .three-cards > .card:first-child strong {
+body #content .cards > .card.net-savings-card:first-child > strong {
   color: var(--balance-ink) !important;
   font-size: var(--preview-fitted, var(--preview-hero-money)) !important;
 }
-body #content .overview-cards > .card:first-child > span,
-body #content.view-5 > .three-cards > .card:first-child > span,
-body #content.view-5 > .three-cards > .card:first-child .metric-caption {
+body #content .cards > .card.net-savings-card:first-child > span {
   color: var(--balance-label) !important;
 }
-body #content :is(.overview-cards, .view-5 > .three-cards) > .card:first-child .metric-help {
+body #content .net-savings-card .metric-help {
   color: var(--balance-ink) !important;
   border-color: var(--balance-label) !important;
   background: transparent !important;
 }
+
 body header .month-picker-wrap .month-picker-face {
   border-radius: var(--control-radius) !important;
   background: var(--raised) !important;

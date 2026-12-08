@@ -154,14 +154,23 @@ function openMobileReceiptStatus(index) {
  document.getElementById('receiptReceived').focus();
 }
 // Shared mobile typography, help and direct editing; no ledger mutations during layout.
-const infoDialog=document.createElement('dialog');infoDialog.id='mobileInfoDialog';infoDialog.innerHTML='<h3>存款合计说明</h3><p>净存款按普通账户余额减去尚未使用的还款预留计算。单账户净额满 100 元才计入合计和曲线。还款专用账户的余额与预留在明细中单列。</p><button type="button">知道了</button>';document.body.append(infoDialog);infoDialog.querySelector('button').onclick=()=>infoDialog.close();infoDialog.addEventListener('click',e=>{if(e.target===infoDialog)infoDialog.close()});
+const infoDialog=document.createElement('dialog');infoDialog.id='mobileInfoDialog';infoDialog.innerHTML='<h3>存款合计说明</h3><p>净存款只汇总开启「计入总存款」的普通账户。每个账户扣除尚未使用的还款预留后，净额满 100 元才计入合计和曲线。还款专用账户可在账户明细查看。</p><button type="button">知道了</button>';document.body.append(infoDialog);infoDialog.querySelector('button').onclick=()=>infoDialog.close();infoDialog.addEventListener('click',e=>{if(e.target===infoDialog)infoDialog.close()});
 function helpButton(){const b=document.createElement('button');b.type='button';b.className='metric-help';b.textContent='?';b.setAttribute('aria-label','查看存款合计统计规则');b.onclick=()=>infoDialog.showModal();return b}
 function bindAmountEdit(target,original){if(!target||!original||target.querySelector('.amount-edit-target'))return;const button=document.createElement('button');button.type='button';button.className='amount-edit-target';button.setAttribute('aria-label','点击编辑金额');while(target.firstChild)button.append(target.firstChild);const hint=document.createElement('span');hint.className='amount-edit-hint';hint.textContent='!';hint.setAttribute('aria-hidden','true');button.append(hint);button.onclick=()=>original.click();target.append(button)}
 const coordinatedMobileLayout=window.mobileLayout;
 window.mobileLayout=function(){
  coordinatedMobileLayout();
  document.querySelectorAll('#content>.muted').forEach(p=>{if(p.textContent.includes('单账户余额')){if(page===0)p.textContent='月初预留整月预算，同日按收入先于还款估算；已还金额不重复扣除。';else if(page===5)p.textContent='加减款保留用途与日期；点击记录右侧“•••”查看编辑、流水与排序。'}});
- document.querySelectorAll('#content .card').forEach(card=>{const caption=card.querySelector('.metric-caption');if(caption?.textContent.includes('单账户净额'))caption.remove();const label=Array.from(card.children).find(x=>x.tagName==='SPAN');if(label?.textContent.includes('存款合计')){label.textContent='净存款合计';label.classList.add('help-label');label.append(helpButton())}});
+ if (page === 0 || page === 5) {
+  const savingsCard = content.querySelector(':scope > .cards > .card:first-child');
+  const label = savingsCard?.querySelector(':scope > span');
+  if (label) {
+   savingsCard.classList.add('net-savings-card');
+   savingsCard.querySelector(':scope > .metric-caption')?.remove();
+   label.classList.add('help-label');
+   if (!label.querySelector('.metric-help')) label.append(helpButton());
+  }
+ }
  document.querySelectorAll('.touch-record').forEach(record=>{const edit=Array.from(record.querySelectorAll('button.action-source')).find(b=>/编辑/.test(b.textContent));const money=record.querySelector('td.record-money')||record.querySelector('.plan-heading strong');bindAmountEdit(money,edit)});
  document.querySelectorAll('.timeline-compact td:first-child').forEach(td=>{const value=td.textContent.trim();if(/^\d{4}-\d{2}-\d{2}$/.test(value)){td.textContent=value.slice(5).replace('-',' / ');td.setAttribute('aria-label',value);td.title=value}});
  document.querySelectorAll('.deposit-accounts .touch-record').forEach(record=>{const name=Array.from(record.querySelectorAll('td')).find(td=>td.dataset.label?.includes('开户行'));if(name)name.classList.add('account-name');const number=record.querySelector('td:first-child');if(number)number.classList.add('account-number')});

@@ -40,6 +40,9 @@ async function verifyWorkspaceOrder() {
         render();
       });
       await above('.overview-cards', '.overview-right');
+      const netSavings = tab.locator('.net-savings-card');
+      const overviewSavingsHeight = (await netSavings.boundingBox()).height;
+      assert.equal(await netSavings.locator('.metric-caption').count(), 0);
       assert.equal(await tab.locator("#nav [aria-current='page']").innerText(), '总览');
       await above('.overview-right', '.overview-panel');
       assert.equal(await tab.locator('.overview-right .todo-item:visible').count(), 3);
@@ -72,6 +75,12 @@ async function verifyWorkspaceOrder() {
       await tab.getByRole('button', { name: '存款', exact: true }).tap();
       assert.equal(await tab.locator("#nav [aria-current='page']").innerText(), '存款');
       await above('.deposit-chart', '.deposit-accounts');
+      assert.equal((await netSavings.boundingBox()).height, overviewSavingsHeight);
+      assert.equal(await netSavings.locator('.metric-caption').count(), 0);
+      await netSavings.getByRole('button', { name: '查看存款合计统计规则' }).tap();
+      const savingsHelp = tab.locator('#mobileInfoDialog');
+      assert.match(await savingsHelp.innerText(), /扣除尚未使用的还款预留/);
+      await savingsHelp.getByRole('button', { name: '知道了' }).tap();
       await tab.getByRole('button', { name: '账户互转', exact: true }).first().tap();
       assert(await tab.locator('#modal').isVisible());
       await tab.evaluate(() => modal.close());
