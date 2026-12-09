@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.21';
+const version = '3.3.22';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -116,10 +116,26 @@ app = replace(app, '    dates.add(entry.date);\n  }\n}\n\nfunction dailyBalanceF
 // A partially recorded checkpoint must not hide a valid checkpoint on the same day.
 app = replace(app, '[month?.end,month?.mid].find(row=>row?.date===date)', '[month?.end,month?.mid].find(row=>row?.date===date&&consumptionBalanceTotal(row.balances,\'daily\')!==null)');
 
+// Use the same displayed estimate on both pages, leaving the shared settlement calculations intact.
+app = replace(app,
+  "  const summaries=(data.spendingSummaries||[]).filter(summary=>summary.month===m),latest=daily.latest,snapshot=latestObservedDailyBalance(m,daily.latestBalance);",
+  `  const {interval:latest,estimated}=androidMonthlySpending(daily);
+  const summaries=(data.spendingSummaries||[]).filter(summary=>summary.month===m),snapshot=latestObservedDailyBalance(m,daily.latestBalance);`);
+app = replace(app, "daily.full?'整月已结算':latest?'截至 '+latest.date:'等待余额盘点'",
+  "daily.full?'整月已结算':latest?'截至 '+latest.date+(estimated?' · 余额估算':''):daily.openingTotal===null?'待录月初余额':'待录每日余额或盘点'");
+app = replace(app, 'function dashboardConsumptionCard(m){\n  const stats=consumptionMonthStats(m);\n  const latest=stats.latest;',
+  `function dashboardConsumptionCard(m){
+  const stats=consumptionMonthStats(m);
+  const {interval:latest,estimated}=androidMonthlySpending(stats);
+  const status=estimated?'截至 '+latest.date.slice(5)+' · 余额估算':stats.openingTotal===null?'待录月初余额':consumptionStatus(stats);`);
+app = replace(app, "  const caption=latest?'日常盘点'+(hasOutgoing?' · 含非消费转出':''):'填齐月初和盘点余额后显示';",
+  "  const caption=latest?(estimated?'余额估算':'日常盘点')+(hasOutgoing?' · 含非消费转出':''):'填齐月初和每日余额或盘点后显示';");
+app = replace(app, '>${consumptionStatus(stats)}</span></div>\n    <div class="metric-ratio">', '>${status}</span></div>\n    <div class="metric-ratio">');
+
 app = replace(app, "document.getElementById('modalSubmit').textContent=spendingEnabled?'保存盘点':'保存';",
   "document.getElementById('modalSubmit').textContent=spendingEnabled?(isMid?'保存月中盘点':'保存月末盘点'):'保存';");
 app = replace(app, "    \${(!pocket&&!isOpening)?'<div id=\"dailyBalanceCarry\" hidden><button type=\"button\"></button></div>':''}",
-  `    \${spendingEnabled?'<p class="muted">正式盘点用于计算「本月已花」。</p><div id="dailyBalanceCarry" hidden><button type="button"></button></div>':''}
+  `    \${spendingEnabled?'<p class="muted">同日优先使用正式盘点，月末盘点用于结算。</p><div id="dailyBalanceCarry" hidden><button type="button"></button></div>':''}
     \${!pocket&&isMid&&stored&&Object.values(stored.balances).some(value=>value!==null)?'<button type="button" id="revokeMidBalance" class="danger-button">撤销月中盘点余额</button>':''}`);
 app = replace(app, "  if(typeof mountDailyBalanceCarry==='function')mountDailyBalanceCarry();",
   `  mountDailyBalanceCarry();

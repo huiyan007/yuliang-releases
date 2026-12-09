@@ -16,6 +16,18 @@ function validateAndroidDailyBalanceChannels(entry) {
     throw Error('每日余额的渠道金额与合计不符。');
 }
 
+function androidMonthlySpending(stats, ledger = data) {
+  if (stats.full || stats.openingTotal === null) return { interval: stats.latest, estimated: false };
+  const latest = latestObservedDailyBalance(stats.month, null, ledger);
+  if (!latest || (stats.latest && latest.date <= stats.latest.date)) {
+    return { interval: stats.latest, estimated: false };
+  }
+  const events = consumptionEvents(stats.month, ledger, 'daily');
+  const snapshot = { date: latest.date, balances: { total: latest.amount / 100 } };
+  const interval = consumptionInterval('daily', events, stats.month + '-01', stats.openingTotal, snapshot, 0, 0);
+  return { interval, estimated: true };
+}
+
 function openDailyBalanceLog(date) {
   const today = localDay();
   const snapshot = JSON.stringify(data);
@@ -28,7 +40,7 @@ function openDailyBalanceLog(date) {
     <label class="daily-balance-date">余额日期<input id="dailyBalanceDate" type="date" required max="${today}" value="${esc(date || today)}"></label>
     <div id="dailyBalanceEditor"></div>
     <p class="negative" id="dailyBalanceError" role="alert"></p>
-    <p class="muted">每日余额用于查看走势。「本月已花」按正式盘点计算。</p>
+    <p class="muted">每日余额用于估算「本月已花」。月末盘点后显示结算金额。</p>
     <h4>截至所选日的近 7 天</h4><div id="dailyBalanceTrend"></div>
   </div>`;
   const dateInput = fields.querySelector('#dailyBalanceDate');
