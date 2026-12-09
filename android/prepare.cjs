@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.22';
+const version = '3.3.23';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -16,9 +16,9 @@ const replace = (text, from, to) => {
 const desktopHtml = read(path.join(desktopRoot, '余量.html')).replace(/\r\n/g, '\n');
 const scriptPattern = /<script>([\s\S]*?)<\/script>/;
 const match = desktopHtml.match(scriptPattern);
-assert(match, 'Windows v3.2.0 application script was not found.');
+assert(match, 'Windows v3.2.3 application script was not found.');
 let app = match[1];
-app = replace(app, 'const APP_VERSION="3.2.0"', 'const APP_VERSION=' + JSON.stringify(version));
+app = replace(app, 'const APP_VERSION="3.2.3"', 'const APP_VERSION=' + JSON.stringify(version));
 
 // Android upgrades must keep the existing empty starter ledger and storage identity.
 for (const batch of ['TRIP_BATCH', 'HISTORY_BATCH', 'ACCOUNT_BATCH']) {
@@ -107,48 +107,32 @@ app = replace(app,
   '<button type="button" data-compact-action="categories" onclick="openSpendingAnalysisDetails()">分类详情</button>',
   '<button type="button" data-compact-action="categories" onclick="openSpendingAnalysisDetails()">分类详情</button><button type="button" onclick="openOcrImport()">识别截图</button>');
 
-// Keep the shared trend, checkpoint carry and storage while extending Android entry.
-const dailyBalanceEditor = /function openDailyBalanceLog\(date\)\{[\s\S]*?(?=function mountDailyBalanceCarry\(\))/;
-assert(dailyBalanceEditor.test(app), 'Missing daily balance editor.');
-app = app.replace(dailyBalanceEditor, () => read(path.join(root, 'mobile-daily-balance.js')).trimEnd() + '\n\n');
-app = replace(app, '    dates.add(entry.date);\n  }\n}\n\nfunction dailyBalanceFor',
-  '    validateAndroidDailyBalanceChannels(entry);\n    dates.add(entry.date);\n  }\n}\n\nfunction dailyBalanceFor');
-// A partially recorded checkpoint must not hide a valid checkpoint on the same day.
-app = replace(app, '[month?.end,month?.mid].find(row=>row?.date===date)', '[month?.end,month?.mid].find(row=>row?.date===date&&consumptionBalanceTotal(row.balances,\'daily\')!==null)');
+// Keep the mobile entry layout while using the shared ledger, chart, and checkpoint calculations.
+const dailyBalanceEditor = /function openDailyBalanceLog\(date=localDay\(\)\)\{[\s\S]*?(?=function confirmDailyBalanceCheckpoint\()/;
+const mobileBalanceSource = read(path.join(root, 'mobile-daily-balance.js'));
+const mobileEditor = mobileBalanceSource.match(/function openDailyBalanceLog\(date\)\s*\{[\s\S]*?(?=function revokeAndroidMidBalance\()/);
+assert(dailyBalanceEditor.test(app) && mobileEditor, 'Missing daily balance editor.');
+app = app.replace(dailyBalanceEditor, () => mobileEditor[0].trimEnd() + '\n\n');
 
-// Use the same displayed estimate on both pages, leaving the shared settlement calculations intact.
-app = replace(app,
-  "  const summaries=(data.spendingSummaries||[]).filter(summary=>summary.month===m),latest=daily.latest,snapshot=latestObservedDailyBalance(m,daily.latestBalance);",
-  `  const {interval:latest,estimated}=androidMonthlySpending(daily);
-  const summaries=(data.spendingSummaries||[]).filter(summary=>summary.month===m),snapshot=latestObservedDailyBalance(m,daily.latestBalance);`);
-app = replace(app, "daily.full?'整月已结算':latest?'截至 '+latest.date:'等待余额盘点'",
-  "daily.full?'整月已结算':latest?'截至 '+latest.date+(estimated?' · 余额估算':''):daily.openingTotal===null?'待录月初余额':'待录每日余额或盘点'");
-app = replace(app, 'function dashboardConsumptionCard(m){\n  const stats=consumptionMonthStats(m);\n  const latest=stats.latest;',
-  `function dashboardConsumptionCard(m){
-  const stats=consumptionMonthStats(m);
-  const {interval:latest,estimated}=androidMonthlySpending(stats);
-  const status=estimated?'截至 '+latest.date.slice(5)+' · 余额估算':stats.openingTotal===null?'待录月初余额':consumptionStatus(stats);`);
-app = replace(app, "  const caption=latest?'日常盘点'+(hasOutgoing?' · 含非消费转出':''):'填齐月初和盘点余额后显示';",
-  "  const caption=latest?(estimated?'余额估算':'日常盘点')+(hasOutgoing?' · 含非消费转出':''):'填齐月初和每日余额或盘点后显示';");
-app = replace(app, '>${consumptionStatus(stats)}</span></div>\n    <div class="metric-ratio">', '>${status}</span></div>\n    <div class="metric-ratio">');
-
-app = replace(app, "document.getElementById('modalSubmit').textContent=spendingEnabled?'保存盘点':'保存';",
-  "document.getElementById('modalSubmit').textContent=spendingEnabled?(isMid?'保存月中盘点':'保存月末盘点'):'保存';");
-app = replace(app, "    \${(!pocket&&!isOpening)?'<div id=\"dailyBalanceCarry\" hidden><button type=\"button\"></button></div>':''}",
-  `    \${spendingEnabled?'<p class="muted">同日优先使用正式盘点，月末盘点用于结算。</p><div id="dailyBalanceCarry" hidden><button type="button"></button></div>':''}
-    \${!pocket&&isMid&&stored&&Object.values(stored.balances).some(value=>value!==null)?'<button type="button" id="revokeMidBalance" class="danger-button">撤销月中盘点余额</button>':''}`);
-app = replace(app, "  if(typeof mountDailyBalanceCarry==='function')mountDailyBalanceCarry();",
-  `  mountDailyBalanceCarry();
-  const revokeMidBalance=fields.querySelector('#revokeMidBalance');
-  if(revokeMidBalance)revokeMidBalance.onclick=()=>revokeAndroidMidBalance(m,stored.date,snapshot);`);
-app = replace(app, "        if(!validDate(newDate)||newDate<minDate||newDate>maxDate)throw Error('请填写有效的盘点日期。');",
-  `        if(!validDate(newDate)||newDate<minDate||newDate>maxDate)throw Error('请填写有效的盘点日期。');
-        if(!pocket){
-          const daily=dailyBalanceFor(newDate),total=consumptionBalanceTotal(newBalances,scope);
-          const changesCheckpoint=stored?.date!==newDate||consumptionBalanceTotal(stored?.balances,scope)!==total;
-          if(daily&&total===daily.amountCents&&changesCheckpoint&&
-             !confirm(newDate+' 的金额与每日余额一致。确定保存为正式'+(isMid?'月中':'月末')+'盘点，并用于计算花费吗？'))return;
-        }`);
+// Keep overview amounts and short status phrases together at mobile widths.
+app = replace(app, "'固定待收 '+money(income.remaining)",
+  "'固定待收 <span class=\"overview-money-token\">'+money(income.remaining)+'</span>'");
+app = replace(app, "'待还 '+money(debt.remaining)",
+  "'待还 <span class=\"overview-money-token\">'+money(debt.remaining)+'</span>'");
+app = replace(app, `<small>\${esc(task.note)}</small>`, `<small>\${task.noteHtml||esc(task.note)}</small>`);
+app = replace(app, "  const outstanding=unresolved.map(item=>item.name+' '+money(item.left/100)).join('、');\n  return {\n    type:'income',title:state.name+' · '+status,",
+  `  const outstanding=unresolved.map(item=>'<span class="todo-purpose">'+esc(item.name)+
+    ' <span class="overview-money-token">'+money(item.left/100)+'</span></span>').join(' ');
+  const noteHtml='<span class="todo-purpose">'+esc(memo.month)+(state.shared?' · 计划待核对：':' · 还需分：')+'</span> '+outstanding;
+  return {
+    type:'income',title:state.name+' · '+status,`);
+app = replace(app, "    note:memo.month+' · '+(outstanding?(state.shared?'计划待核对：':'还需分：')+outstanding:memo.note||'查看分配备忘'),",
+  "    noteHtml:outstanding?noteHtml:null,note:memo.month+' · '+(memo.note||'查看分配备忘'),");
+app = replace(app, "  const caption=sourceCaption+(hasOutgoing?' · 含非消费转出':'');",
+  `  const caption=sourceCaption.split(' · ').concat(hasOutgoing?['含非消费转出']:[])
+    .map(part=>'<span>'+esc(part)+'</span>').join('');`);
+app = replace(app, `<div class="metric-caption">\${caption}</div>\n  </div>\`;\n}\n\nfunction monthEndOverviewPoints`,
+  `<div class="metric-caption overview-consumption-status">\${caption}</div>\n  </div>\`;\n}\n\nfunction monthEndOverviewPoints`);
 
 // Android timeline entries use a list with independent labels and amounts.
 app = replace(app, `  const rows=sorted.map(event=>row([event.date,esc(event.name),money(event.amount),
@@ -210,7 +194,7 @@ let html = desktopHtml.replace(match[0], () => '<script>' + app + '</script>');
 // The Windows v3 layout is scoped through this desktop-only id. Keeping it would
 // outrank the established Android responsive stylesheet and retain the side rail.
 html = replace(html, '<body id="yuliangApp">', '<body>');
-html = replace(html, 'class="rail-version">v3.2.0', 'class="rail-version">v' + version);
+html = replace(html, 'class="rail-version">v3.2.3', 'class="rail-version">v' + version);
 html = replace(html, '</style>', '</style><link rel="stylesheet" href="mobile.css"><link rel="stylesheet" href="classification-mobile.css"><link rel="stylesheet" href="ocr.css"><link rel="stylesheet" href="mobile-design.css"><link rel="stylesheet" href="mobile-layout.css"><link rel="stylesheet" href="mobile-records.css"><link rel="stylesheet" href="payment-inbox.css"><link rel="stylesheet" href="daily-balance.css"><link rel="stylesheet" href="distribution-memo.css"><link rel="stylesheet" href="mobile-refinement.css">');
 html = replace(html, '</html>', '<script src="mobile.js"></script><script src="ocr.js"></script><script src="payment-rules.js"></script><script src="payment-inbox.js"></script><script src="balance-reminder.js"></script></html>');
 for (const [, asset] of html.matchAll(/<(?:link|script)\b[^>]*\b(?:href|src)="([\w.-]+\.(?:css|js))"/g)) {
@@ -221,4 +205,4 @@ for (const value of [html, read(path.join(web, 'mobile.js'))]) {
   assert(!value.includes('previewStorage') && !value.includes('travel-demo'));
 }
 fs.writeFileSync(path.join(web, 'index.html'), html.trimEnd() + '\n');
-console.log(`Prepared Android v${version} from the verified Windows v3.2.0 core.`);
+console.log(`Prepared Android v${version} from the verified Windows v3.2.3 core.`);

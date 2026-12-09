@@ -68,7 +68,8 @@ async function verifyDailyBalance() {
     assert.equal(await tab.getByRole('button', { name: '近 7 天', exact: true }).getAttribute('aria-pressed'), 'true');
     const chart = tab.locator('.analysis-balance-content');
     const point = chart.locator('.annual-trend-hit').last();
-    await point.tap();
+    await point.dispatchEvent('pointerdown', { pointerType: 'touch', buttons: 1 });
+    await point.dispatchEvent('pointerup', { pointerType: 'touch' });
     assert.match(await chart.locator('.annual-trend-tooltip').innerText(), /510/);
     const tip = chart.locator('.annual-trend-tooltip');
     await tip.waitFor({ state: 'hidden', timeout: 2500 });
@@ -76,6 +77,9 @@ async function verifyDailyBalance() {
     await tip.waitFor({ state: 'visible' });
     await point.dispatchEvent('pointercancel', { pointerType: 'touch' });
     assert.equal(await tip.isVisible(), false);
+    await point.tap();
+    assert.equal(await tab.locator('#dailyBalanceDate').inputValue(), today);
+    await tab.evaluate(()=>modal.close());
     await tab.getByRole('button', { name: '近 30 天', exact: true }).tap();
     assert.equal(await tab.getByRole('button', { name: '近 30 天', exact: true }).getAttribute('aria-pressed'), 'true');
 
@@ -125,7 +129,7 @@ async function verifyCheckpointSeparation(browser, url) {
   const dailyOnly = { ...before, daily: 60000 };
   assert.deepEqual(await read(), dailyOnly);
   const monthlySpent = tab.locator('.compact-consumption-cards .card').filter({ hasText: '本月已花' });
-  assert.match(await monthlySpent.innerText(), /600\.00.*截至 2026-12-07 · 余额估算/s);
+  assert.match(await monthlySpent.innerText(), /600\.00.*截至 12-07 · 余额估算/s);
   await tab.getByRole('button', { name: /月中盘点.*余额待录/ }).click();
   await tab.locator('#dailyBalanceCarry button').click();
   assert.deepEqual(await read(), dailyOnly);
@@ -142,16 +146,16 @@ async function verifyCheckpointSeparation(browser, url) {
     ]);
   };
   const save = tab.getByRole('button', { name: '保存月中盘点', exact: true });
-  await respond(save, /2026-12-07.*正式月中盘点/, false);
+  await respond(save, /2026-12-07.*月中盘点/, false);
   assert.deepEqual(await read(), dailyOnly);
-  await respond(save, /2026-12-07.*正式月中盘点/, true);
+  await respond(save, /2026-12-07.*月中盘点/, true);
   assert.deepEqual(await read(), { ...dailyOnly, mid: '2026-12-07', spent: 60000 });
   assert.match(await monthlySpent.innerText(), /600\.00/);
   assert.doesNotMatch(await monthlySpent.innerText(), /余额估算/);
 
   await tab.getByRole('button', { name: /月中盘点.*余额已录/ }).click();
   const revoke = tab.getByRole('button', { name: '撤销月中盘点余额', exact: true });
-  await respond(revoke, /撤销 2026-12-07.*每日余额和分类花费会保留/, true);
+  await respond(revoke, /撤销 2026-12-07.*每日余额、分类花费和月末盘点会保留/, true);
   await tab.reload();
   assert.deepEqual(await read(), dailyOnly);
 
@@ -198,11 +202,11 @@ async function verifyMonthlyEstimate(browser, url) {
     await tab.locator(`[data-balance-channel="${key}"]`).fill(amount);
   }
   await tab.getByRole('button', { name: '保存每日余额', exact: true }).click();
-  assert.match(await dashboard.innerText(), /截至 12-08 · 余额估算.*800\.00/s);
+  assert.match(await dashboard.innerText(), /800\.00.*截至 12-08\s+余额估算/s);
   assert(await dashboard.evaluate(card => card.scrollWidth <= card.clientWidth + 1));
   await tab.locator('#nav').getByRole('button', { name: '支出', exact: true }).click();
   const monthlySpent = tab.locator('.compact-consumption-cards .card').filter({ hasText: '本月已花' });
-  assert.match(await monthlySpent.innerText(), /800\.00.*截至 2026-12-08 · 余额估算/s);
+  assert.match(await monthlySpent.innerText(), /800\.00.*截至 12-08 · 余额估算/s);
   assert.deepEqual(await tab.evaluate(() => {
     const formal = consumptionYearStats('2026').rows.at(-1);
     return [formal.latest.spent, formal.latest.date, formal.full, formal.record.end];

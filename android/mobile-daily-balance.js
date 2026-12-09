@@ -60,6 +60,7 @@ function openDailyBalanceLog(date) {
         <label>${label}<input ${amountAttrs} data-balance-channel="${key}" aria-label="${label}余额（元）"></label>
         <button type="button" data-balance-carry="${key}" aria-label="${label}沿用前一天" ${previousChannels ? '' : 'disabled'}>沿用前一天</button>
       </div>`).join('')}
+      <button type="button" id="dailyBalanceCopyAll" ${previousChannels?'':'disabled'}>沿用前一天全部分项</button>
       <div class="daily-balance-total"><span id="dailyBalanceTotalLabel">余额合计</span><output id="dailyBalanceTotal" aria-labelledby="dailyBalanceTotalLabel">—</output></div>
       ${observed && !current ? `<p class="muted">${esc(observed.source)}合计 ${money(observed.amountCents / 100)}</p>` : ''}
       ${carryNote ? `<p class="muted">${carryNote}</p>` : ''}
@@ -83,6 +84,11 @@ function openDailyBalanceLog(date) {
         updateTotal();
       };
     }
+    editor.querySelector('#dailyBalanceCopyAll').onclick = () => {
+      if (!previousChannels) return;
+      for (const input of inputs) input.value = (previousChannels[input.dataset.balanceChannel] / 100).toFixed(2);
+      updateTotal();
+    };
     updateTotal();
   }
 
@@ -120,6 +126,15 @@ function openDailyBalanceLog(date) {
         record.amountCents = Object.values(record.channelCents).reduce((total, value) => total + value, 0);
       }
       if (record.amountCents > cents(consumptionMoneyLimit)) throw Error('余额合计不能超过 ' + money(consumptionMoneyLimit) + '。');
+      const previous = dailyBalanceFor(day);
+      if (previous && (previous.amountCents!==record.amountCents||
+        dailyBalanceChannels.some(([key])=>previous.channelCents?.[key]!==record.channelCents?.[key]))) {
+        const details = dailyBalanceChannels.map(([key,label])=>{
+          const before=previous.channelCents?.[key],after=record.channelCents?.[key];
+          return label+' '+(before===undefined?'无分项':money(before/100))+' → '+(after===undefined?'无分项':money(after/100));
+        });
+        if (!confirm(day+' 每日余额：'+money(previous.amountCents/100)+' → '+money(record.amountCents/100)+'\n'+details.join('\n'))) return;
+      }
       const next = structuredClone(data);
       next.dailyBalances = (next.dailyBalances || []).filter(entry => entry.date !== day)
         .concat(record).sort((a, b) => a.date.localeCompare(b.date));

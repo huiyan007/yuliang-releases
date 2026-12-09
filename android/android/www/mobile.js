@@ -103,7 +103,7 @@ async function mobileSync(d){
  if(d.mode&&d.expected!==revision)throw Error('云端版本已变化，请重新同步后选择。');
  if(cloud&&hash===remoteHash){await androidCall('/ack',{revision,hash});return {status:'ok',message:'手机与云端一致'}}
  const localChanged=hash!==baseline.hash,remoteChanged=revision!==baseline.revision;
- if(!d.mode&&((cloud&&(!baseline.hash||(localChanged&&remoteChanged)))||(!cloud&&baseline.hash)))return {status:'conflict',revision,missing:!cloud,updated:cloud?.updatedUtc||'',message:cloud?'手机与云端有不同版本，请选择保留的账本。首次连接建议使用云端版本。':'云端文件已不存在，请确认是否重新上传手机账本。'};
+ if(!d.mode&&((cloud&&(!baseline.hash||(localChanged&&remoteChanged)))||(!cloud&&baseline.hash)))return {status:'conflict',revision,remoteData:remote,missing:!cloud,updated:cloud?.updatedUtc||'',message:cloud?'手机与云端有不同版本，请选择保留的账本。首次连接建议使用云端版本。':'云端文件已不存在，请确认是否重新上传手机账本。'};
  if(d.mode==='cloud'||(!d.mode&&cloud&&!localChanged)){if(!cloud)throw Error('云端没有账本');await androidCall('/backup',{data:d.data,tag:'before-download'});return {status:'ok',message:'已下载云端账本，原手机账本已备份',data:remote,revision}}
  if(cloud&&(!r.etag||r.etag.startsWith('W/')))throw Error('服务器未提供强版本标记，已阻止覆盖上传。');
  await androidCall('/backup',{data:d.data,tag:'before-upload'});if(cloud)await androidCall('/backup',{data:remote,tag:'cloud-before-overwrite'});

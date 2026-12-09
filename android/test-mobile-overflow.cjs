@@ -6,9 +6,23 @@ const { chromium } = require('playwright');
 async function verifyMobileOverflow() {
   const browser = await chromium.launch({ channel: process.env.YULIANG_BROWSER || 'chrome' });
   try {
-    for (const width of [320, 360, 393]) {
-      const tab = await browser.newPage({ viewport: { width, height: 800 }, isMobile: true });
+    for (const [width, zoom] of [[320, 1], [360, 1], [393, 1], [393, 1.35]]) {
+      const tab = await browser.newPage({ viewport: { width, height: 800 }, isMobile: true, timezoneId: 'Asia/Shanghai' });
+      await tab.clock.setFixedTime(new Date('2026-12-09T09:00:00+08:00'));
       await tab.goto(pathToFileURL(path.join(__dirname, 'android/www/index.html')).href);
+      if (zoom !== 1) await tab.addStyleTag({ content: `html { zoom: ${zoom}; }` });
+      await tab.evaluate(() => {
+        data.incomes = [{ id: 'salary', name: '工资', amount: 4100, day: 10 }];
+        data.distributionMemos = [{ kind: 'source', target: 'salary', month: '2026-12', note: '', items: [
+          { name: '还款账户', amount: 300000 }, { name: '支付宝荷包', amount: 50000 },
+        ] }];
+        data.consumptionMonths = [{ month: '2026-12', opening: { wechat: null, alipay: null, bank: null, total: 4000 } }];
+        data.dailyBalances = [{ date: '2026-12-08', amountCents: 324110 }];
+        render();
+      });
+      assert.deepEqual(await tab.locator('.overview-cards .metric-second-line .overview-money-token').allTextContents(), ['¥ 4,100.00']);
+      assert.deepEqual(await tab.locator('.overview-consumption-status span').allTextContents(), ['截至 12-08', '余额估算']);
+      assert.deepEqual(await tab.locator('.todo-purpose .overview-money-token').allTextContents(), ['¥ 3,000.00', '¥ 500.00']);
       await tab.evaluate(() => {
         const date = localDay();
         const monthKey = date.slice(0, 7);
@@ -35,15 +49,21 @@ async function verifyMobileOverflow() {
           return box.width && (box.left < parent.left - 1 || box.right > parent.right + 1
             || node.scrollWidth > node.clientWidth + 1);
         }).map(node => node.textContent);
-        const overview = check('.todo-copy b, .todo-copy small', '.todo-item')
-          .concat(check('.metric-second-line, .metric-ratio b', '.progress-card'));
+        const overview = check('.todo-copy b, .todo-copy small, .todo-value', '.todo-item')
+          .concat(check('.metric-second-line, .metric-ratio b, .overview-consumption-status > span', '.progress-card'));
+        for (const token of document.querySelectorAll('.overview-money-token, .overview-consumption-status > span')) {
+          const range = document.createRange();
+          range.selectNodeContents(token);
+          const lines = [...range.getClientRects()].map(rect => Math.round(rect.top));
+          if (new Set(lines).size !== 1) overview.push(token.textContent);
+        }
         page = 1;
         render();
         return overview.concat(check('.income-integrated-metric, .income-integrated-metric strong', '.income-integrated-metrics'));
       });
-      assert.deepEqual(violations, [], width + ' px layout');
+      assert.deepEqual(violations, [], width + ' px layout, zoom ' + zoom);
       await tab.close();
-      console.log('PASS overview and income layout at ' + width + ' px');
+      console.log('PASS overview and income layout at ' + width + ' px, zoom ' + zoom);
     }
   } finally {
     await browser.close();

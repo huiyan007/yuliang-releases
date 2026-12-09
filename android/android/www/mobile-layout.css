@@ -513,3 +513,8 @@ body #previewMonthDialog .preview-month-options {
   margin-top: 10px;
 }
 body #previewMonthDialog button[aria-pressed="true"] { background: var(--soft); color: var(--green); }
+
+body #content .overview-consumption-card .metric-caption{display:block!important;white-space:normal}
+body #content .overview-consumption-card .finance-calculation-link{position:static;margin:0;justify-self:start;min-height:0;padding:2px 0;font-size:11px}
+body #content .upcoming-payment-link{width:100%}
+body .daily-balance-channels #dailyBalanceCopyAll{grid-column:1/-1;justify-self:start}
