@@ -18,7 +18,7 @@ async function verifyDailyBalance() {
     const carry = key => tab.locator(`[data-balance-carry="${key}"]`);
     const total = tab.locator('#dailyBalanceTotal');
     const save = async () => {
-      await tab.getByRole('button', { name: '保存余额', exact: true }).click();
+      await tab.getByRole('button', { name: '保存每日余额', exact: true }).click();
       await tab.locator('#modal').waitFor({ state: 'hidden' });
     };
     await tab.locator('#content').getByText('今日余额待录').waitFor();
@@ -87,9 +87,87 @@ async function verifyDailyBalance() {
     assert.equal(await tab.locator('#consume-total').inputValue(), '');
     assert.equal(await tab.evaluate(() => (data.consumptionMonths || []).length), 0);
     console.log('PASS daily balance entry, correction, reload, touch chart and checkpoint carry');
+    await verifyCheckpointSeparation(browser, url);
   } finally {
     await browser.close();
   }
+}
+
+async function verifyCheckpointSeparation(browser, url) {
+  const tab = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Shanghai' });
+  await tab.clock.setFixedTime(new Date('2026-12-07T23:00:00+08:00'));
+  await tab.goto(url);
+  await tab.evaluate(() => {
+    commitFinance({
+      ...data,
+      consumptionMonths: [{ month: '2026-12', opening: { wechat: null, alipay: null, bank: null, total: 1200 } }],
+      spendingSummaries: [{ month: '2026-12', kind: 'mid', from: '2026-12-01', through: '2026-12-07',
+        items: [{ channel: 'wechat', wechatAccount: 'wechat1', source: '餐饮', category: 'food', amount: 80 }] }],
+    });
+  });
+  const read = () => tab.evaluate(() => {
+    const stats = consumptionMonthStats('2026-12');
+    return {
+      daily: dailyBalanceFor('2026-12-07')?.amountCents,
+      mid: stats.record.mid?.date,
+      spent: stats.latest?.spent,
+      categories: spendingSummaryFor('2026-12', 'mid').items,
+    };
+  });
+  const before = await read();
+  await tab.getByText('今日余额待录', { exact: true }).click();
+  for (const [key, amount] of [['wechat1', '100'], ['wechat2', '0'], ['alipay', '200'], ['bank', '300']]) {
+    await tab.locator(`[data-balance-channel="${key}"]`).fill(amount);
+  }
+  await tab.getByRole('button', { name: '保存每日余额', exact: true }).click();
+  await tab.locator('#nav').getByRole('button', { name: '支出', exact: true }).click();
+  const dailyOnly = { ...before, daily: 60000 };
+  assert.deepEqual(await read(), dailyOnly);
+  const monthlySpent = tab.locator('.compact-consumption-cards .card').filter({ hasText: '本月已花' });
+  assert.match(await monthlySpent.innerText(), /等待余额盘点/);
+  await tab.getByRole('button', { name: /月中盘点.*余额待录/ }).click();
+  await tab.locator('#dailyBalanceCarry button').click();
+  assert.deepEqual(await read(), dailyOnly);
+
+  const respond = async (button, expected, accept) => {
+    await Promise.all([
+      tab.waitForEvent('dialog').then(async dialog => {
+        assert.equal(dialog.type(), 'confirm');
+        assert.match(dialog.message(), expected);
+        if (accept) await dialog.accept();
+        else await dialog.dismiss();
+      }),
+      button.click(),
+    ]);
+  };
+  const save = tab.getByRole('button', { name: '保存月中盘点', exact: true });
+  await respond(save, /2026-12-07.*正式月中盘点/, false);
+  assert.deepEqual(await read(), dailyOnly);
+  await respond(save, /2026-12-07.*正式月中盘点/, true);
+  assert.deepEqual(await read(), { ...dailyOnly, mid: '2026-12-07', spent: 60000 });
+  assert.match(await monthlySpent.innerText(), /600\.00/);
+
+  await tab.getByRole('button', { name: /月中盘点.*余额已录/ }).click();
+  const revoke = tab.getByRole('button', { name: '撤销月中盘点余额', exact: true });
+  await respond(revoke, /撤销 2026-12-07.*每日余额和分类花费会保留/, true);
+  await tab.reload();
+  assert.deepEqual(await read(), dailyOnly);
+
+  const end = { date: '2026-12-31', balances: { wechat: null, alipay: null, bank: null, total: 400 }, outgoing: 50, sinceMid: true };
+  await tab.evaluate(end => {
+    const next = structuredClone(data);
+    const record = next.consumptionMonths[0];
+    record.mid = { date: '2026-12-07', balances: { ...end.balances, total: 600 }, outgoing: 0 };
+    record.end = end;
+    commitFinance(next);
+  }, end);
+  await tab.locator('#nav').getByRole('button', { name: '支出', exact: true }).click();
+  await tab.getByRole('button', { name: /月中盘点.*余额已录/ }).click();
+  await respond(revoke, /撤销 2026-12-07/, true);
+  assert.deepEqual(await tab.evaluate(() => consumptionRecord('2026-12', data, 'daily').end), { ...end, sinceMid: false });
+  assert.deepEqual(await read(), { ...dailyOnly, spent: 80000 });
+  console.log('PASS Dec 7 daily record, checkpoint confirmation, reversal, categories, and month-end settlement');
+  await tab.close();
 }
 
 verifyDailyBalance().catch(error => { console.error(error); process.exitCode = 1; });

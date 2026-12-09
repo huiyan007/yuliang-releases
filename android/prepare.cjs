@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.20';
+const version = '3.3.21';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -115,6 +115,24 @@ app = replace(app, '    dates.add(entry.date);\n  }\n}\n\nfunction dailyBalanceF
   '    validateAndroidDailyBalanceChannels(entry);\n    dates.add(entry.date);\n  }\n}\n\nfunction dailyBalanceFor');
 // A partially recorded checkpoint must not hide a valid checkpoint on the same day.
 app = replace(app, '[month?.end,month?.mid].find(row=>row?.date===date)', '[month?.end,month?.mid].find(row=>row?.date===date&&consumptionBalanceTotal(row.balances,\'daily\')!==null)');
+
+app = replace(app, "document.getElementById('modalSubmit').textContent=spendingEnabled?'保存盘点':'保存';",
+  "document.getElementById('modalSubmit').textContent=spendingEnabled?(isMid?'保存月中盘点':'保存月末盘点'):'保存';");
+app = replace(app, "    \${(!pocket&&!isOpening)?'<div id=\"dailyBalanceCarry\" hidden><button type=\"button\"></button></div>':''}",
+  `    \${spendingEnabled?'<p class="muted">正式盘点用于计算「本月已花」。</p><div id="dailyBalanceCarry" hidden><button type="button"></button></div>':''}
+    \${!pocket&&isMid&&stored&&Object.values(stored.balances).some(value=>value!==null)?'<button type="button" id="revokeMidBalance" class="danger-button">撤销月中盘点余额</button>':''}`);
+app = replace(app, "  if(typeof mountDailyBalanceCarry==='function')mountDailyBalanceCarry();",
+  `  mountDailyBalanceCarry();
+  const revokeMidBalance=fields.querySelector('#revokeMidBalance');
+  if(revokeMidBalance)revokeMidBalance.onclick=()=>revokeAndroidMidBalance(m,stored.date,snapshot);`);
+app = replace(app, "        if(!validDate(newDate)||newDate<minDate||newDate>maxDate)throw Error('请填写有效的盘点日期。');",
+  `        if(!validDate(newDate)||newDate<minDate||newDate>maxDate)throw Error('请填写有效的盘点日期。');
+        if(!pocket){
+          const daily=dailyBalanceFor(newDate),total=consumptionBalanceTotal(newBalances,scope);
+          const changesCheckpoint=stored?.date!==newDate||consumptionBalanceTotal(stored?.balances,scope)!==total;
+          if(daily&&total===daily.amountCents&&changesCheckpoint&&
+             !confirm(newDate+' 的金额与每日余额一致。确定保存为正式'+(isMid?'月中':'月末')+'盘点，并用于计算花费吗？'))return;
+        }`);
 
 // Android timeline entries use a list with independent labels and amounts.
 app = replace(app, `  const rows=sorted.map(event=>row([event.date,esc(event.name),money(event.amount),

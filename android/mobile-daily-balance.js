@@ -23,11 +23,12 @@ function openDailyBalanceLog(date) {
   modal.classList.remove('compact-detail-dialog');
   modal.classList.add('wide-dialog');
   formTitle.textContent = '每日余额';
-  document.getElementById('modalSubmit').textContent = '保存余额';
+  document.getElementById('modalSubmit').textContent = '保存每日余额';
   fields.innerHTML = `<div class="daily-balance-log">
     <label class="daily-balance-date">余额日期<input id="dailyBalanceDate" type="date" required max="${today}" value="${esc(date || today)}"></label>
     <div id="dailyBalanceEditor"></div>
     <p class="negative" id="dailyBalanceError" role="alert"></p>
+    <p class="muted">每日余额用于查看走势。「本月已花」按正式盘点计算。</p>
     <h4>截至所选日的近 7 天</h4><div id="dailyBalanceTrend"></div>
   </div>`;
   const dateInput = fields.querySelector('#dailyBalanceDate');
@@ -119,4 +120,23 @@ function openDailyBalanceLog(date) {
   refresh();
   modal.showModal();
   fields.scrollTop = 0;
+}
+
+function revokeAndroidMidBalance(monthKey, date, snapshot) {
+  if (!confirm(`撤销 ${date} 的月中盘点余额？已保存的每日余额和分类花费会保留。`)) return;
+  try {
+    ensureEditorFresh(snapshot);
+    const next = structuredClone(data);
+    const record = consumptionRecord(monthKey, next, 'daily');
+    // Preserve the dated outgoing amount in older ledgers when clearing the balance.
+    if (record.mid.outgoing !== 0) {
+      record.mid.balances = Object.fromEntries(consumptionScopes.daily.accounts.map(([key]) => [key, null]));
+    } else {
+      if (record.end?.sinceMid) record.end.sinceMid = false;
+      delete record.mid;
+    }
+    if (commitFinance(next)) modal.close();
+  } catch (error) {
+    alert(error.message);
+  }
 }
