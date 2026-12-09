@@ -76,7 +76,8 @@ body #content .overview-cards > .progress-card {
 
 body #content .overview-cards .metric-heading {
   grid-row: 1;
-  min-height: 0;
+  min-height: 24px;
+  align-content: center;
 }
 
 body #content .overview-cards .metric-ratio {
@@ -90,6 +91,9 @@ body #content .overview-cards .metric-ratio b {
   font-size: var(--preview-status-money) !important;
   font-variant-numeric: tabular-nums;
   line-height: 1.25 !important;
+}
+body #content .overview-cards .metric-ratio b.preview-money {
+  font-size: var(--preview-fitted, var(--preview-status-money)) !important;
 }
 
 body #content .overview-cards .summary-ratio-secondary {
@@ -180,7 +184,7 @@ body #content .todo-count {
 body #content .todo-list { margin-top: 8px; }
 body #content .todo-item {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) minmax(0, auto) 13px;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, auto) 15px;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -514,7 +518,4 @@ body #previewMonthDialog .preview-month-options {
 }
 body #previewMonthDialog button[aria-pressed="true"] { background: var(--soft); color: var(--green); }
 
-body #content .overview-consumption-card .metric-caption{display:block!important;white-space:normal}
-body #content .overview-consumption-card .finance-calculation-link{position:static;margin:0;justify-self:start;min-height:0;padding:2px 0;font-size:11px}
-body #content .upcoming-payment-link{width:100%}
 body .daily-balance-channels #dailyBalanceCopyAll{grid-column:1/-1;justify-self:start}

@@ -195,7 +195,7 @@ async function verifyMonthlyEstimate(browser, url) {
     });
   });
   const dashboard = tab.locator('.overview-consumption-card');
-  assert.match(await dashboard.innerText(), /截至 12-07.*500\.00/s);
+  assert.match(await dashboard.innerText(), /500\.00.*截至 12-07/s);
   assert.doesNotMatch(await dashboard.innerText(), /余额估算/);
   await tab.getByText('今日余额待录', { exact: true }).click();
   for (const [key, amount] of [['wechat1', '200'], ['wechat2', '0'], ['alipay', '400'], ['bank', '300']]) {

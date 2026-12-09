@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.23';
+const version = '3.3.24';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -128,11 +128,35 @@ app = replace(app, "  const outstanding=unresolved.map(item=>item.name+' '+money
     type:'income',title:state.name+' · '+status,`);
 app = replace(app, "    note:memo.month+' · '+(outstanding?(state.shared?'计划待核对：':'还需分：')+outstanding:memo.note||'查看分配备忘'),",
   "    noteHtml:outstanding?noteHtml:null,note:memo.month+' · '+(memo.note||'查看分配备忘'),");
+app = replace(app, "    (plan.next?'下次到账前待付款':'本月剩余待付款')+' '+money(total/100)+'</b><small>'+",
+  `    '<span>'+(plan.next?'下次到账前待付款':'本月剩余待付款')+'</span> <span class="overview-money-token">'+money(total/100)+'</span></b><small>'+`);
+app = replace(app, "    (balance?'最近余额 '+money(balance.amount/100)+' · '+balance.date.slice(5):'暂无日常余额')+'</small></button>';",
+  `    (balance?'最近余额 <span class="overview-money-token">'+money(balance.amount/100)+'</span> · '+balance.date.slice(5):'暂无日常余额')+'</small></button>';`);
+
+app = replace(app, '    arrow:\'<path d="m9 5 7 7-7 7"/>\',',
+  `    barChart:'<path d="M4 4v16h16M8 15v2m4-6v6m4-10v10"/>',
+    arrow:'<path d="m9 5 7 7-7 7"/>',`);
+app = replace(app, 'function openSpendingCalculation(){',
+  `function spendingCalculationHeading(label,nameKey){
+  return '<button type="button" class="spending-calculation-trigger" aria-label="查看本月消费计算依据" aria-haspopup="dialog" onclick="openSpendingCalculation()">'+
+    '<span data-display-name="'+nameKey+'">'+label+'</span>'+uiIcon('barChart')+'</button>';
+}
+
+function openSpendingCalculation(){`);
+app = replace(app,
+  `consumptionMetric('本月已花',latest?.spent??null,caption).replace('</small></div>','</small><button type="button" class="spending-calculation-action" onclick="openSpendingCalculation()">查看计算</button></div>')`,
+  `consumptionMetric('本月已花',latest?.spent??null,caption).replace('<span>本月已花</span>',spendingCalculationHeading('本月已花','consumption-3'))`);
+app = replace(app, '  const {interval:latest,caption:sourceCaption,estimated}=monthlySpendingDisplay(m,data,stats);',
+  '  const {interval:latest,caption:sourceCaption}=monthlySpendingDisplay(m,data,stats);');
 app = replace(app, "  const caption=sourceCaption+(hasOutgoing?' · 含非消费转出':'');",
   `  const caption=sourceCaption.split(' · ').concat(hasOutgoing?['含非消费转出']:[])
     .map(part=>'<span>'+esc(part)+'</span>').join('');`);
-app = replace(app, `<div class="metric-caption">\${caption}</div>\n  </div>\`;\n}\n\nfunction monthEndOverviewPoints`,
-  `<div class="metric-caption overview-consumption-status">\${caption}</div>\n  </div>\`;\n}\n\nfunction monthEndOverviewPoints`);
+app = replace(app, `    <div class="metric-heading"><span>本月消费</span><span class="metric-state \${stats.full?'complete':''}">\${estimated?'估算':consumptionStatus(stats)}</span></div>
+    <div class="metric-ratio"><b>\${consumptionMoney(latest?.spent??null)}</b></div><button class="finance-calculation-link" type="button" onclick="openSpendingCalculation()">查看计算</button>
+    <div class="metric-caption">\${caption}</div>`,
+  `    <div class="metric-heading">\${spendingCalculationHeading('本月消费','overview-9')}</div>
+    <div class="metric-ratio"><b>\${consumptionMoney(latest?.spent??null)}</b></div>
+    <div class="metric-second-line overview-consumption-status">\${caption}</div>`);
 
 // Android timeline entries use a list with independent labels and amounts.
 app = replace(app, `  const rows=sorted.map(event=>row([event.date,esc(event.name),money(event.amount),

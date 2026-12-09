@@ -122,14 +122,55 @@ body #content .todo-purpose {
 body #content .todo-item .todo-value {
   max-width: min(38vw, 128px);
 }
-body #content .overview-consumption-card .metric-caption.overview-consumption-status {
-  display: flex !important;
+body #content .overview-consumption-status {
+  display: flex;
   flex-wrap: wrap;
   gap: 0 6px;
 }
 body #content .overview-consumption-status > span {
   white-space: nowrap;
 }
+body #content .spending-calculation-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--preview-label);
+}
+body #content .spending-calculation-trigger span { min-width: 0; }
+body #content .spending-calculation-trigger .ui-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--green);
+}
+body #content .upcoming-payment-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body #content .upcoming-payment-link b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 8px;
+}
+body #content .upcoming-payment-link small { color: var(--muted); }
 body #content .preview-money-wrap {
   white-space: normal !important;
   overflow-wrap: anywhere !important;
