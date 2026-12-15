@@ -154,23 +154,68 @@ body #content .spending-calculation-trigger .ui-icon {
   flex: none;
   color: var(--green);
 }
-body #content .upcoming-payment-link {
+body #content .repayment-preparation-link {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 3px;
+  gap: 7px;
   width: 100%;
+  margin-bottom: 6px;
   text-align: start;
   white-space: normal;
+}
+body #content .repayment-preparation-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+body #content .repayment-preparation-heading svg { width: 15px; height: 15px; flex: none; }
+body #content .repayment-preparation-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+body #content .repayment-preparation-totals > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  container-type: inline-size;
+}
+body #content .repayment-preparation-link small { color: var(--muted); }
+body #content .repayment-preparation-totals strong {
+  font-size: min(1em, 11cqi);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+body #modal .repayment-preparation-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-body #content .upcoming-payment-link b {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
+body #modal .repayment-preparation-detail :is(h4, p, dl) { margin: 0; }
+body #modal .repayment-preparation-detail section {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+body #modal .repayment-preparation-detail section dl { margin-top: 6px; }
+body #modal .repayment-preparation-detail dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: 3px 8px;
 }
-body #content .upcoming-payment-link small { color: var(--muted); }
+body #modal .repayment-preparation-detail dt { color: var(--muted); }
+body #modal .repayment-preparation-detail dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+body #modal .repayment-preparation-detail select { width: 100%; min-width: 0; max-width: 100%; }
 body #content .preview-money-wrap {
   white-space: normal !important;
   overflow-wrap: anywhere !important;

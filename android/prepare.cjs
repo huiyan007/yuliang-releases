@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.24';
+const version = '3.3.25';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -128,10 +128,11 @@ app = replace(app, "  const outstanding=unresolved.map(item=>item.name+' '+money
     type:'income',title:state.name+' · '+status,`);
 app = replace(app, "    note:memo.month+' · '+(outstanding?(state.shared?'计划待核对：':'还需分：')+outstanding:memo.note||'查看分配备忘'),",
   "    noteHtml:outstanding?noteHtml:null,note:memo.month+' · '+(memo.note||'查看分配备忘'),");
-app = replace(app, "    (plan.next?'下次到账前待付款':'本月剩余待付款')+' '+money(total/100)+'</b><small>'+",
-  `    '<span>'+(plan.next?'下次到账前待付款':'本月剩余待付款')+'</span> <span class="overview-money-token">'+money(total/100)+'</span></b><small>'+`);
-app = replace(app, "    (balance?'最近余额 '+money(balance.amount/100)+' · '+balance.date.slice(5):'暂无日常余额')+'</small></button>';",
-  `    (balance?'最近余额 <span class="overview-money-token">'+money(balance.amount/100)+'</span> · '+balance.date.slice(5):'暂无日常余额')+'</small></button>';`);
+const oldUpcomingButton = /function upcomingPaymentButton\(\)\{[\s\S]*?(?=function confirmSpendingRevision\()/;
+const oldUpcomingPlan = /function upcomingPaymentPlan\(\)\{[\s\S]*?(?=function reviewLedgerDifferences\()/;
+assert(oldUpcomingButton.test(app) && oldUpcomingPlan.test(app), 'Missing repayment preparation integration.');
+app = app.replace(oldUpcomingButton, '').replace(oldUpcomingPlan,
+  () => read(path.join(root, 'next-month-repayment.js')).trimEnd() + '\n\n');
 
 app = replace(app, '    arrow:\'<path d="m9 5 7 7-7 7"/>\',',
   `    barChart:'<path d="M4 4v16h16M8 15v2m4-6v6m4-10v10"/>',

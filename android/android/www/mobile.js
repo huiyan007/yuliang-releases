@@ -236,6 +236,19 @@ const compactAmountSelectors = [
  '.analysis-category-rank b', '.analysis-total', '.repayment-composition-totals b',
 ].map(selector => '#content ' + selector).join(',');
 
+function refreshRepaymentPreparation() {
+ const banner = content.querySelector('.repayment-preparation-link');
+ const detail = modal.open && fields.querySelector('.repayment-preparation-detail');
+ if (!banner && !detail) return;
+ const next = repaymentPreparationMonth();
+ if (banner && banner.dataset.repaymentMonth !== next) banner.outerHTML = upcomingPaymentButton();
+ if (detail && detail.dataset.repaymentMonth !== next) openUpcomingPayments();
+}
+setInterval(refreshRepaymentPreparation, 60000);
+document.addEventListener('visibilitychange', () => {
+ if (!document.hidden) refreshRepaymentPreparation();
+});
+
 function fitCompactAmounts() {
  document.querySelectorAll(compactAmountSelectors).forEach(element => {
   if (!element.textContent.includes('¥') || !element.clientWidth) return;
