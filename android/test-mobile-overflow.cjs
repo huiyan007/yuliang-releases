@@ -24,7 +24,7 @@ async function verifyMobileOverflow() {
       assert.deepEqual(await tab.locator('.overview-cards .metric-second-line .overview-money-token').allTextContents(), ['¥ 4,100.00', '¥ 3,281.04']);
       assert.deepEqual(await tab.locator('.overview-consumption-status span').allTextContents(), ['截至 12-08', '余额估算']);
       assert.deepEqual(await tab.locator('.todo-purpose .overview-money-token').allTextContents(), ['¥ 3,000.00', '¥ 500.00']);
-      assert.deepEqual(await tab.locator('.upcoming-payment-link .overview-money-token').allTextContents(), ['¥ 3,281.04', '¥ 3,241.10']);
+      assert.match(await tab.locator('.repayment-preparation-link').innerText(), /暂无已录待还/);
       assert.equal(await tab.locator('.overview-consumption-card > *').count(), 3);
       const trigger = tab.getByRole('button', { name: '查看本月消费计算依据' });
       const verifyCalculation = async title => {
@@ -66,7 +66,7 @@ async function verifyMobileOverflow() {
         }).map(node => node.textContent);
         const overview = check('.todo-copy b, .todo-copy small, .todo-value', '.todo-item')
           .concat(check('.metric-second-line, .metric-ratio b, .overview-consumption-status > span', '.progress-card'));
-        for (const element of document.querySelectorAll('.overview-right, .upcoming-payment-link, .todo-item, .spending-calculation-trigger')) {
+        for (const element of document.querySelectorAll('.overview-right, .repayment-preparation-link, .todo-item, .spending-calculation-trigger')) {
           if (element.scrollWidth > element.clientWidth + 1) overview.push(element.className);
         }
         for (const token of document.querySelectorAll('.overview-money-token, .overview-consumption-status > span')) {

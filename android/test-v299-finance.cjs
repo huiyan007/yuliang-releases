@@ -26,7 +26,7 @@ function fixture() {
       deposit('G', 300, { status: '还款专用' }),
     ],
     debts: [
-      { id: 'debt-b', name: '测试扣款 B', date: month + '-12', amount: 150, paid: false },
+      { id: 'debt-b', name: '测试扣款 B', date: month + '-12', amount: 150, paid: false, plannedPaymentAccountId: 'C' },
       { id: 'debt-a', name: '测试扣款 A', date: month + '-13', amount: 50, paid: false },
     ],
     depositEntries: [], transfers: [],
@@ -239,13 +239,24 @@ async function testFormat5(android, desktop) {
   assert.equal(backups.at(-1).tag, 'before-download');
   assert.equal(backups.at(-1).data, localData);
   android.ctx.download = JSON.parse(downloaded.data);
-  assert.deepEqual(json(android, 'validateLedger(download)'), JSON.parse(desktopData));
+  const androidReceived = json(android, 'validateLedger(download)');
+  assert.deepEqual(androidReceived, JSON.parse(desktopData));
+  assert.equal(androidReceived.debts.find(debt => debt.id === 'debt-b').plannedPaymentAccountId, 'C');
 
   const equal = await sync(desktopData);
   assert.equal(equal.status, 'ok');
   assert.equal(puts.length, 0);
   assert.equal(baseline.revision, 'desktop-5');
-  android.run("data=validateLedger(download);localStorage.setItem(KEY,JSON.stringify(data));{const next=structuredClone(data);next.spendingSummaries.find(x=>x.kind==='mid').items.find(x=>x.wechatAccount==='wechat2').amount=25.25;if(!commitFinance(next))throw Error('phone classification edit rejected')}");
+  android.run(`
+    data=validateLedger(download);
+    localStorage.setItem(KEY,JSON.stringify(data));
+    {
+      const next=structuredClone(data);
+      next.spendingSummaries.find(x=>x.kind==='mid').items.find(x=>x.wechatAccount==='wechat2').amount=25.25;
+      next.debts.find(debt=>debt.id==='debt-b').plannedPaymentAccountId='G';
+      if(!commitFinance(next))throw Error('phone ledger edit rejected');
+    }
+  `);
   const phoneData=android.run('JSON.stringify(data)');
   const uploaded = await sync(phoneData);
   assert.equal(uploaded.status, 'ok');
@@ -255,6 +266,7 @@ async function testFormat5(android, desktop) {
   desktop.ctx.download = JSON.parse(puts[0].data);
   const desktopReturned=json(desktop,'validateLedger(download)');
   assert.deepEqual(desktopReturned,JSON.parse(phoneData));
+  assert.equal(desktopReturned.debts.find(debt => debt.id === 'debt-b').plannedPaymentAccountId, 'G');
   assert.equal(desktopReturned.spendingSummaries.find(s=>s.kind==='mid').items.find(i=>i.wechatAccount==='wechat2').amount,25.25);
   assert.deepEqual(desktopReturned.expenseEntries,JSON.parse(desktopData).expenseEntries);
   assert(backups.some(backup => backup.tag === 'cloud-before-overwrite' && backup.data === desktopData));
