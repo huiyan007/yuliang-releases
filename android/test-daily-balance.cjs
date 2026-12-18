@@ -128,7 +128,7 @@ async function verifyCheckpointSeparation(browser, url) {
   await tab.locator('#nav').getByRole('button', { name: '支出', exact: true }).click();
   const dailyOnly = { ...before, daily: 60000 };
   assert.deepEqual(await read(), dailyOnly);
-  const monthlySpent = tab.locator('.compact-consumption-cards .card').filter({ hasText: '本月已花' });
+  const monthlySpent = tab.locator('.compact-consumption-cards .card').filter({ hasText: '本月实际支出' });
   assert.match(await monthlySpent.innerText(), /600\.00.*截至 12-07 · 余额估算/s);
   await tab.getByRole('button', { name: /月中盘点.*余额待录/ }).click();
   await tab.locator('#dailyBalanceCarry button').click();
@@ -205,7 +205,7 @@ async function verifyMonthlyEstimate(browser, url) {
   assert.match(await dashboard.innerText(), /800\.00.*截至 12-08\s+余额估算/s);
   assert(await dashboard.evaluate(card => card.scrollWidth <= card.clientWidth + 1));
   await tab.locator('#nav').getByRole('button', { name: '支出', exact: true }).click();
-  const monthlySpent = tab.locator('.compact-consumption-cards .card').filter({ hasText: '本月已花' });
+  const monthlySpent = tab.locator('.compact-consumption-cards .card').filter({ hasText: '本月实际支出' });
   assert.match(await monthlySpent.innerText(), /800\.00.*截至 12-08 · 余额估算/s);
   assert.deepEqual(await tab.evaluate(() => {
     const formal = consumptionYearStats('2026').rows.at(-1);

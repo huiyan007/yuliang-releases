@@ -18,6 +18,12 @@ async function verifyMobileOverflow() {
         ] }];
         data.consumptionMonths = [{ month: '2026-12', opening: { wechat: null, alipay: null, bank: null, total: 4000 } }];
         data.dailyBalances = [{ date: '2026-12-08', amountCents: 324110 }];
+        data.reimbursements = [{ id: 'claim', name: '报销测试', date: '2026-12-02', amount: 30000,
+          category: 'food', channel: 'wechat', included: false, payments: [
+            { date: '2026-12-07', amount: 10000, channel: 'wechat' },
+            { date: '2026-12-08', amount: 5000, channel: 'self' },
+          ] }];
+        data.specialExpenses = [{ event: '特殊支出测试', date: '2026-12-06', amount: 8000, category: 'food', note: '' }];
         data.debts = [{ id: 'bill', name: '近期入账前的待付款'.repeat(4), amount: 3281.04, date: '2026-12-09', paid: false }];
         render();
       });
@@ -32,12 +38,15 @@ async function verifyMobileOverflow() {
         assert.equal(await trigger.locator('svg').count(), 1);
         await trigger.click();
         assert.equal(await tab.locator('#formTitle').innerText(), '本月消费计算');
-        assert.match(await tab.locator('#fields').innerText(), /758\.90/);
+        const details = await tab.locator('#fields').innerText();
+        assert.match(details, /本月实际支出\s*¥ 608\.90/);
+        assert.match(details, /本月日常消费\s*¥ 528\.90/);
         await tab.getByRole('button', { name: '关闭', exact: true }).click();
       };
       await verifyCalculation('本月消费');
       await tab.locator('#nav').getByRole('button', { name: '支出', exact: true }).click();
-      await verifyCalculation('本月已花');
+      await verifyCalculation('本月实际支出');
+      assert.match(await tab.locator('.compact-consumption-cards').innerText(), /本月日常消费\s*¥ 528\.90/);
       await tab.evaluate(() => {
         const date = localDay();
         const monthKey = date.slice(0, 7);

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.25';
+const version = '3.3.26';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -144,9 +144,45 @@ app = replace(app, 'function openSpendingCalculation(){',
 }
 
 function openSpendingCalculation(){`);
+const oldSpendingCalculation = /function openSpendingCalculation\(\)\{[\s\S]*?(?=function openDailyBalanceComparison\()/;
+assert(oldSpendingCalculation.test(app), 'Missing spending calculation integration.');
+app = app.replace(oldSpendingCalculation, () => read(path.join(root, 'spending-reconciliation.js')).trimEnd() + '\n\n');
+
+app = replace(app, '  return events;\n}\n\nfunction consumptionEventTotals',
+  "  if(!pocket)events.push(...claimEvents(ledger,m));\n  return events;\n}\n\nfunction consumptionEventTotals");
+app = replace(app, '  const totals={income:0,transferIn:0,transferOut:0};',
+  '  const totals={income:0,transferIn:0,transferOut:0,advance:0,refunded:0,selfPaid:0};');
+app = replace(app, "  const spent=startBalance+funded-normalizedBalance-(scope==='pocket'?outgoing:0);\n  return {startDate,date:snapshot.date,funded,outgoing,balance,spent};",
+  `  const {advance,refunded,selfPaid}=totals;
+  const spent=startBalance+funded-normalizedBalance-advance+refunded+selfPaid-(scope==='pocket'?outgoing:0);
+  return {startDate,date:snapshot.date,funded,outgoing,balance,spent,advance,refunded,selfPaid};`);
+app = replace(app, '  validateFinanceExtensions(d);validateConsumptionLedger(d);',
+  '  validateSpecialExpenses(d);validateClaims(d);validateFinanceExtensions(d);validateConsumptionLedger(d);');
+app = replace(app, '  const {channels,values,totals,total}=spendingTableData(summaries);',
+  '  const {channels,values,totals,total}=personalSpendingTable(summaries,ledger);');
+app = replace(app, 'const adjustable=amount===null||splits.includes(null)?null:spendingSum(splits)??0;',
+  'const adjustable=amount===null||splits.includes(null)?null:Math.min(amount,spendingSum(splits)??0);');
+app = replace(app, '  const {categories,total}=spendingBreakdown(selected);',
+  "  const {categories,total,excluded,unmatched}=scope==='daily'?routineBreakdown(selected):spendingBreakdown(selected);");
+app = replace(app, 'return {key,kind,mode,labels,selected,categories,total,necessary,adjustable,missing,splitReady,',
+  'return {key,kind,mode,labels,selected,categories,total,necessary,adjustable,missing,splitReady,excluded,unmatched,');
+app = replace(app, "  if(typeof compactAnalysisBody==='function')return compactAnalysisBody(view);",
+  `  if(typeof compactAnalysisBody==='function'){
+    const note=view.unmatched?'特殊支出与分类金额待核对':view.excluded?'日常构成已扣除特殊支出 '+money(view.excluded/100):'';
+    return compactAnalysisBody(view)+(note?'<p class="muted">'+note+'</p>':'');
+  }`);
+
 app = replace(app,
   `consumptionMetric('本月已花',latest?.spent??null,caption).replace('</small></div>','</small><button type="button" class="spending-calculation-action" onclick="openSpendingCalculation()">查看计算</button></div>')`,
-  `consumptionMetric('本月已花',latest?.spent??null,caption).replace('<span>本月已花</span>',spendingCalculationHeading('本月已花','consumption-3'))`);
+  `consumptionMetric('本月实际支出',latest?.spent??null,caption).replace('<span>本月实际支出</span>',spendingCalculationHeading('本月实际支出','consumption-3'))`);
+app = replace(app, "'本月已花','本月必要支出'", "'本月实际支出','本月必要支出'");
+app = replace(app, "    spendingNecessaryMonthMetric(summaries)+balance+'</div>'+",
+  `    (special?consumptionMetric('本月日常消费',latest.spent>=special?latest.spent-special:null,
+      latest.spent>=special?'扣除特殊支出 '+money(special/100):'待核对特殊支出'):spendingNecessaryMonthMetric(summaries))+
+    balance+'</div>'+`);
+app = replace(app, "  const caption=sourceCaption+(transfer>0?consumptionOutgoingNote('含非消费转出',transfer):'');",
+  `  const special=latest?specialSum(latest.startDate,latest.date):0;
+  const caption=sourceCaption+(transfer>0?consumptionOutgoingNote('含非消费转出',transfer):'');`);
 app = replace(app, '  const {interval:latest,caption:sourceCaption,estimated}=monthlySpendingDisplay(m,data,stats);',
   '  const {interval:latest,caption:sourceCaption}=monthlySpendingDisplay(m,data,stats);');
 app = replace(app, "  const caption=sourceCaption+(hasOutgoing?' · 含非消费转出':'');",

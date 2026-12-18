@@ -204,7 +204,24 @@ async function testFormat5(android, desktop) {
   assert(start >= 0 && end > start, 'Android sync implementation missing');
   vm.runInContext(mobile.slice(start, end), android.ctx);
   android.run('ensureFolder=async()=>{}');
-  const desktopData = desktop.run('JSON.stringify(data)');
+  const desktopData = desktop.run(`
+    JSON.stringify(validateLedger({
+      ...data,
+      consumptionMonths: [...data.consumptionMonths, {month:'2027-01',opening:{wechat:null,alipay:null,bank:null,total:1000}}],
+      dailyBalances: [...data.dailyBalances, {date:'2027-01-08',amountCents:50000}],
+      reimbursements: [{id:'claim',name:'测试报销',date:'2027-01-02',amount:30000,channel:'wechat',category:'food',included:true,
+        payments:[
+          {date:'2027-01-07',amount:10000,channel:'wechat'},
+          {date:'2027-01-08',amount:5000,channel:'self'},
+          {date:'2027-02-01',amount:15000,channel:'wechat'}
+        ]}],
+      specialExpenses: [{event:'测试活动',date:'2027-01-06',amount:8000,category:'food',note:'',included:true}],
+      spendingSummaries: [...data.spendingSummaries, {month:'2027-01',kind:'mid',from:'2027-01-01',through:'2027-01-08',
+        items:[{channel:'wechat',wechatAccount:'wechat1',source:'餐饮',category:'food',amount:400}]}],
+      monthlySpendingReferences: {food:45000},
+      referenceHistory: {'2027-01':{food:45000}}
+    }))
+  `);
   const localData = JSON.stringify({ ...JSON.parse(desktopData), balance: 11 });
   let cloud = { format: 5, revision: 'desktop-5', device: '测试 Windows', data: desktopData };
   let baseline = {};
@@ -242,6 +259,21 @@ async function testFormat5(android, desktop) {
   const androidReceived = json(android, 'validateLedger(download)');
   assert.deepEqual(androidReceived, JSON.parse(desktopData));
   assert.equal(androidReceived.debts.find(debt => debt.id === 'debt-b').plannedPaymentAccountId, 'C');
+  const metrics = `(()=>{
+    const ledger=validateLedger(download);
+    const month='2027-01';
+    const daily=monthlySpendingDisplay(month,ledger).interval;
+    const special=specialSum(daily.startDate,daily.date,ledger);
+    const recorded=ledger.spendingSummaries.filter(item=>item.month===month);
+    const actual=spendingBreakdown(recorded,ledger).total;
+    const formal=structuredClone(ledger);
+    formal.consumptionMonths.find(item=>item.month===month).mid={date:daily.date,balances:{wechat:null,alipay:null,bank:null,total:500},outgoing:0};
+    return [daily.spent,daily.spent-special,actual,consumptionMonthStats(month,formal).latest.spent];
+  })()`;
+  desktop.ctx.download = JSON.parse(desktopData);
+  assert.deepEqual(json(android, metrics), [35000, 27000, 15000, 35000]);
+  assert.deepEqual(json(android, metrics), json(desktop, metrics));
+  assert.equal(android.run("routineBreakdown(download.spendingSummaries.filter(item=>item.month==='2027-01'),download).total"), 7000);
 
   const equal = await sync(desktopData);
   assert.equal(equal.status, 'ok');
@@ -254,6 +286,7 @@ async function testFormat5(android, desktop) {
       const next=structuredClone(data);
       next.spendingSummaries.find(x=>x.kind==='mid').items.find(x=>x.wechatAccount==='wechat2').amount=25.25;
       next.debts.find(debt=>debt.id==='debt-b').plannedPaymentAccountId='G';
+      next.dailyBalances.find(entry=>entry.date==='2027-01-08').amountCents=48000;
       if(!commitFinance(next))throw Error('phone ledger edit rejected');
     }
   `);
@@ -268,6 +301,12 @@ async function testFormat5(android, desktop) {
   assert.deepEqual(desktopReturned,JSON.parse(phoneData));
   assert.equal(desktopReturned.debts.find(debt => debt.id === 'debt-b').plannedPaymentAccountId, 'G');
   assert.equal(desktopReturned.spendingSummaries.find(s=>s.kind==='mid').items.find(i=>i.wechatAccount==='wechat2').amount,25.25);
+  assert.equal(desktopReturned.dailyBalances.find(entry => entry.date === '2027-01-08').amountCents, 48000);
+  const original = JSON.parse(desktopData);
+  for (const key of ['reimbursements', 'specialExpenses', 'monthlySpendingReferences', 'referenceHistory']) {
+    assert.deepEqual(desktopReturned[key], original[key]);
+  }
+  assert.equal(desktop.run("monthlySpendingDisplay('2027-01',validateLedger(download)).interval.spent"), 37000);
   assert.deepEqual(desktopReturned.expenseEntries,JSON.parse(desktopData).expenseEntries);
   assert(backups.some(backup => backup.tag === 'cloud-before-overwrite' && backup.data === desktopData));
 
@@ -284,6 +323,8 @@ async function testFormat5(android, desktop) {
     [data => data.incomeReceipts[1].allocations[0].holdingAccountId = 123, /归属账户/],
     [data => data.incomeReceipts[1].allocations[1].pocketDate = '2026-11-31', /荷包存入日期/],
     [data => data.deposits[2].repaymentOnly = 'true', /还款专用账户/],
+    [data => data.reimbursements[0].payments[0].amount = 30001, /累计到账和自付/],
+    [data => data.specialExpenses[0].amount = -1, /特殊支出/],
   ]) {
     const broken = JSON.parse(desktopData);
     invalidate(broken);
