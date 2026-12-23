@@ -2,6 +2,7 @@ plugins { id 'com.android.application' }
 
 def webAssets = tasks.register('syncWebAssets', Sync) {
     from('../../www') {
+        include 'index.html', 'trio.*', 'mobile.js', 'balance-reminder.js', 'brand-*.svg', 'payment-*.js', 'ocr.js'
         into 'www'
     }
     into layout.buildDirectory.dir('generated/yuliangAssets')
@@ -14,8 +15,8 @@ android {
         applicationId 'cn.yuliang.finance.test'
         minSdk 26
         targetSdk 36
-        versionCode 30326
-        versionName '3.3.26'
+        versionCode 50000
+        versionName '5.0.0'
     }
     sourceSets.main.assets.srcDir(webAssets)
 }

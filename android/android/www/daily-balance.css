@@ -6,6 +6,8 @@
 #fields .daily-balance-log input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0}
 .daily-balance-channels,.daily-balance-legacy{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .daily-balance-channel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.daily-balance-channel-name{display:flex;align-items:center;gap:7px}
+.daily-balance-channel-name :is(img,.ui-icon){display:block;width:18px;height:18px;flex:none}
 .daily-balance-log button{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
 .daily-balance-log button:disabled{opacity:.5}
 .daily-balance-total{
@@ -32,3 +34,35 @@
 .analysis-balance-content .annual-trend{flex:1 1 auto}
 .analysis-balance-content .annual-trend-plot{flex:1;min-height:145px;height:auto}
 .analysis-balance-content .annual-trend-legend{display:none}
+
+.mobile-daily-spending{display:grid;gap:8px;min-width:0}
+.mobile-spending-selection,.mobile-spending-foot{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;
+}
+.mobile-spending-day-detail{
+  display:flex;flex-direction:column;align-items:flex-end;min-width:0;
+  font-variant-numeric:tabular-nums;
+}
+.mobile-spending-day-detail strong{color:var(--green);font-size:1.12em}
+.mobile-spending-plot{
+  display:grid;grid-template-columns:repeat(var(--spending-days),minmax(0,1fr));
+  align-items:stretch;height:132px;min-width:0;padding-top:6px;
+  border-bottom:1px solid var(--line);
+}
+.mobile-spending-plot.is-empty{height:48px}
+body #content .mobile-spending-plot button{
+  position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;
+  margin:0;padding:0;border:0;border-radius:5px 5px 0 0;box-shadow:none;background:transparent;
+}
+body #content .mobile-spending-plot button[aria-pressed="true"]{background:var(--soft)}
+.mobile-spending-bar,.mobile-spending-reference,.mobile-spending-review{
+  position:absolute;display:block;pointer-events:none;
+}
+.mobile-spending-bar{
+  bottom:0;left:18%;width:64%;min-height:2px;
+  background:var(--green);opacity:.63;border-radius:3px 3px 0 0;
+}
+[aria-pressed="true"] .mobile-spending-bar{opacity:1}
+.mobile-spending-reference{left:0;right:0;border-top:1px dashed var(--muted)}
+.mobile-spending-review{bottom:1px;left:30%;width:40%;height:4px;border-radius:50%;background:#c68252}
+.mobile-spending-foot{font-variant-numeric:tabular-nums}

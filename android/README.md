@@ -1,8 +1,20 @@
-# 余量 Android v3.3.26
+# 余量 Android v5.0.0 · 三栏正式版
+
+首页录余额与查询三项财务明细，统计按日期查看，最右侧「我的」管理同步、备份、偏好和更新。账务写入入口仅每日余额。早期布局文档与 focus 资源只供历史对照。
+
+在 yuliang-releases/android 运行 node prepare.cjs 两次，输入默认指向工作区 .android-release-work/windows-source-323/yuliang-source-v3.2.3-public/build。手写入口为 shell.html、android/www/trio.js、trio.css、mobile.js 和 mobile-daily-balance.js。不要只修改生成的 android/www/index.html。
+
+在工作区使用 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build-preview.ps1。脚本使用本地 SDK 36、D8 和 JDK，生成独立包 cn.yuliang.finance.triopreview3，采用一次性本地证书。重建会产生不同证书和 APK 摘要。不要用于覆盖安装。测试依赖 Node、Playwright、Chrome、原 Windows 构建输入和三栏交付/old 中的旧 Android 基线。先构建再运行所有 test-*.cjs 和 node test-payment-inbox.cjs --ui。详细步骤见三栏交付/验收报告.md。
+
+历史预览包 3.3.28-trio.3 输出到三栏交付/轻简版。余额面板关闭 Android 文本操作菜单，保留金额全选。月度状态内联，微信、支付宝使用本地 Simple Icons。
+## 旧版本记录
+# 余量 Android v3.3.27
 
 网页资源位于 `android/www`。Android Gradle 工程位于 `android/android`，构建时将网页资源打包到 APK 的 `assets/www`。
 
 从 Windows v3.2.3 源码工程重新生成网页资源时，先运行 Windows 工程的 `node prepare.cjs`，再从本目录运行 `node prepare.cjs "<Windows v3.2.3 工程的 build 目录>"`。
+
+每日余额录入中的微信和支付宝矢量标志内置于 APK，来自 [Simple Icons v15.0.0](https://github.com/simple-icons/simple-icons/tree/15.0.0/icons)。
 
 还款准备功能参考 Windows v3.2.4 的 `workflow-insights.js`，通过 Android 的 `next-month-repayment.js` 增量集成。
 

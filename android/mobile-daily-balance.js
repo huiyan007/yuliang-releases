@@ -31,92 +31,85 @@ function androidMonthlySpending(stats, ledger = data) {
 function openDailyBalanceLog(date) {
   const today = localDay();
   const snapshot = JSON.stringify(data);
-  const amountAttrs = `type="number" inputmode="decimal" min="0" max="${consumptionMoneyLimit}" step="0.01" required`;
-  modal.classList.remove('compact-detail-dialog');
-  modal.classList.add('wide-dialog');
-  formTitle.textContent = '每日余额';
-  document.getElementById('modalSubmit').textContent = '保存每日余额';
-  fields.innerHTML = `<div class="daily-balance-log">
-    <label class="daily-balance-date">余额日期<input id="dailyBalanceDate" type="date" required max="${today}" value="${esc(date || today)}"></label>
-    <div id="dailyBalanceEditor"></div>
-    <p class="negative" id="dailyBalanceError" role="alert"></p>
-    <p class="muted">每日余额用于估算本月实际支出。月末盘点后显示结算金额。</p>
-    <h4>截至所选日的近 7 天</h4><div id="dailyBalanceTrend"></div>
-  </div>`;
-  const dateInput = fields.querySelector('#dailyBalanceDate');
-  const editor = fields.querySelector('#dailyBalanceEditor');
-  const error = fields.querySelector('#dailyBalanceError');
-  const trend = fields.querySelector('#dailyBalanceTrend');
-
-  function showChannels(day, current) {
-    const previous = dailyBalanceFor(shiftDay(day, -1));
-    const previousChannels = previous?.channelCents;
-    const observed = observedDailyBalance(day);
-    const carryNote = previousChannels ? '' :
-      previous ? '前一天仅有余额合计，需手动填写各项。' : '前一天没有分渠道记录。';
-    editor.innerHTML = `<div class="daily-balance-channels">
-      ${!current ? '<p class="muted">金额以元为单位，没有余额的账户填 0。</p>' : ''}
-      ${dailyBalanceChannels.map(([key, label]) => `<div class="daily-balance-channel">
-        <label>${label}<input ${amountAttrs} data-balance-channel="${key}" aria-label="${label}余额（元）"></label>
-        <button type="button" data-balance-carry="${key}" aria-label="${label}沿用前一天" ${previousChannels ? '' : 'disabled'}>沿用前一天</button>
-      </div>`).join('')}
-      <button type="button" id="dailyBalanceCopyAll" ${previousChannels?'':'disabled'}>沿用前一天全部分项</button>
-      <div class="daily-balance-total"><span id="dailyBalanceTotalLabel">余额合计</span><output id="dailyBalanceTotal" aria-labelledby="dailyBalanceTotalLabel">—</output></div>
-      ${observed && !current ? `<p class="muted">${esc(observed.source)}合计 ${money(observed.amountCents / 100)}</p>` : ''}
-      ${carryNote ? `<p class="muted">${carryNote}</p>` : ''}
-    </div>`;
-    const total = editor.querySelector('#dailyBalanceTotal');
-    const inputs = [...editor.querySelectorAll('[data-balance-channel]')];
-    const updateTotal = () => {
-      const filled = inputs.filter(input => input.value !== '');
-      if (!filled.length || inputs.some(input => input.validity.badInput || (input.value !== '' && !input.validity.valid))) {
-        total.value = '—';
-        return;
-      }
-      total.value = money(filled.reduce((sum, input) => sum + cents(readMoney(input.value)), 0) / 100);
-    };
-    for (const input of inputs) {
-      const key = input.dataset.balanceChannel;
-      if (current) input.value = (current[key] / 100).toFixed(2);
-      input.oninput = updateTotal;
-      if (previousChannels) editor.querySelector(`[data-balance-carry="${key}"]`).onclick = () => {
-        input.value = (previousChannels[key] / 100).toFixed(2);
-        updateTotal();
-      };
+  const amountAttrs = `type="text" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" autocomplete="off" required`;
+  if(storageLoadFailed||modal.open||syncBusy)return;
+  if(window.maskAmounts){
+    if(!confirm('录入需要显示金额，是否关闭隐私模式？'))return;
+    window.togglePrivacy();
+  }
+  formTitle.textContent='每日余额';
+  fields.innerHTML=`<label>余额日期<input id="dailyBalanceDate" type="date" required max="${today}" value="${esc(date||today)}"></label>
+    <div id="dailyBalanceEditor"></div><p id="dailyBalanceError" role="alert"></p>`;
+  const dateInput=fields.querySelector('#dailyBalanceDate'), editor=fields.querySelector('#dailyBalanceEditor');
+  const error=fields.querySelector('#dailyBalanceError'), total=document.getElementById('dailyBalanceTotal');
+  function showChannels(day,current,legacy=false){
+    const prefill=!current && day===today && !dailyBalanceFor(day) && dailyBalanceFor(shiftDay(day,-1))?.channelCents;
+    const values=current||prefill;
+    const rows=legacy?[['total','旧版合计']]:dailyBalanceChannels;
+    editor.innerHTML=rows.map(([key,label])=>`<label class="amountLine"><span>${window.channelIcon(key)}${label}</span><em aria-hidden="true">¥</em>
+      <input ${amountAttrs} ${legacy?'id="dailyBalanceAmount"':'data-balance-channel="'+key+'"'} placeholder="0.00" value="${values?(values[key]/100).toFixed(2):''}"></label>`).join('')+
+      (legacy?'<button type="button">改为分项录入</button>':prefill?'<small>已带入昨日余额，请核对</small>':'');
+    if(legacy)editor.querySelector('button').onclick=()=>{if(discard())showChannels(day)};
+    const inputs=Array.from(editor.querySelectorAll('input'));
+    function update(){
+      const filled=inputs.filter(i=>i.value!=='');
+      const submit=document.getElementById('modalSubmit');
+      submit.disabled=true;
+      if(filled.length!==inputs.length){total.textContent='已填 '+filled.length+'/'+inputs.length;return}
+      try{
+        const sum=filled.reduce((n,i)=>n+cents(readMoney(i.value)),0);
+        if(sum>cents(consumptionMoneyLimit)||!filled.every(i=>i.validity.valid))throw Error();
+        total.textContent=money(sum/100);submit.disabled=false;
+      }catch{total.textContent='请核对金额'}
     }
-    editor.querySelector('#dailyBalanceCopyAll').onclick = () => {
-      if (!previousChannels) return;
-      for (const input of inputs) input.value = (previousChannels[input.dataset.balanceChannel] / 100).toFixed(2);
-      updateTotal();
-    };
-    updateTotal();
+    inputs.forEach((input,index)=>{
+      const next=inputs[index+1];
+      input.enterKeyHint=next?'next':'done';
+      input.onfocus=()=>{input.select();requestAnimationFrame(()=>input.parentElement.scrollIntoView({block:'nearest'}))};
+      input.onclick=()=>input.select();
+      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(next)next.focus();else input.blur()}};
+      input.oninput=update;
+    });
+    update();
   }
-
-  function refresh() {
-    error.textContent = '';
-    editor.replaceChildren();
-    trend.replaceChildren();
-    const day = dateInput.value;
-    if (!validDate(day) || day > today) return;
-    const existing = dailyBalanceFor(day);
-    if (existing && !existing.channelCents) {
-      editor.innerHTML = `<div class="daily-balance-legacy">
-        <label>余额合计（元）<input id="dailyBalanceAmount" ${amountAttrs} value="${existing.amountCents / 100}"></label>
-        <button type="button">改为分渠道录入</button>
-      </div>`;
-      editor.querySelector('button').onclick = () => showChannels(day);
-    } else showChannels(day, existing?.channelCents);
-    trend.innerHTML = dailyBalanceTrend(day);
+  function refresh(){
+    error.textContent='';editor.replaceChildren();
+    const day=dateInput.value;
+    if(!validDate(day)||day>today){total.textContent='日期无效';document.getElementById('modalSubmit').disabled=true;return}
+    const old=dailyBalanceFor(day);
+    if(old&&!old.channelCents)showChannels(day,{total:old.amountCents},true);
+    else showChannels(day,old?.channelCents);
   }
-
-  dateInput.oninput = refresh;
+  const fingerprint=()=>Array.from(editor.querySelectorAll('input'),i=>i.value).join('|');
+  let dayShown=dateInput.value,initial='',saving=false;
+  const discard=()=>fingerprint()===initial||confirm('放弃未保存的余额修改？');
+  dateInput.oninput=()=>{
+    if(dateInput.value===dayShown)return;
+    if(!discard()){dateInput.value=dayShown;return}
+    dayShown=dateInput.value;
+    refresh(); initial=fingerprint();
+  };
+  const guard=e=>{
+    if(!editor.isConnected||saving)return;
+    if(e.type==='click'&&!e.target.closest('#cancelEntry'))return;
+    if(!discard()){e.preventDefault();e.stopImmediatePropagation()}
+  };
+  modal.addEventListener('cancel',guard,true);
+  modal.addEventListener('click',guard,true);
+  modal.addEventListener('close',()=>{
+    if(!modal.open)window.AndroidAppearance?.setBalanceEditorOpen?.(false);
+    modal.removeEventListener('cancel',guard,true);
+    modal.removeEventListener('click',guard,true);
+  },{once:true});
   form.onsubmit = event => {
     event.preventDefault();
+    if(saving||!modal.open)return;
     try {
       ensureEditorFresh(snapshot);
       const day = dateInput.value;
       if (!validDate(day) || day > today) throw Error('请填写有效日期。');
-      const record = { date: day, amountCents: 0 };
+      if(!editor.querySelector('input')||!form.checkValidity())throw Error('请核对余额和日期。');
+      const record = { ...dailyBalanceFor(day), date: day, amountCents: 0 };
       const legacy = editor.querySelector('#dailyBalanceAmount');
       if (legacy) record.amountCents = cents(readMoney(legacy.value));
       else {
@@ -129,23 +122,24 @@ function openDailyBalanceLog(date) {
       const previous = dailyBalanceFor(day);
       if (previous && (previous.amountCents!==record.amountCents||
         dailyBalanceChannels.some(([key])=>previous.channelCents?.[key]!==record.channelCents?.[key]))) {
-        const details = dailyBalanceChannels.map(([key,label])=>{
-          const before=previous.channelCents?.[key],after=record.channelCents?.[key];
-          return label+' '+(before===undefined?'无分项':money(before/100))+' → '+(after===undefined?'无分项':money(after/100));
-        });
-        if (!confirm(day+' 每日余额：'+money(previous.amountCents/100)+' → '+money(record.amountCents/100)+'\n'+details.join('\n'))) return;
+        if (!confirm(day+' 已有记录，确认修改？')) return;
       }
       const next = structuredClone(data);
       next.dailyBalances = (next.dailyBalances || []).filter(entry => entry.date !== day)
         .concat(record).sort((a, b) => a.date.localeCompare(b.date));
+      saving=true;
       if (commitFinance(next)) modal.close();
+      else throw Error('保存失败，输入已保留，请重试。');
+
     } catch (failure) {
-      error.textContent = failure.message;
+      saving=false;error.textContent = failure.message;
       error.scrollIntoView({ block: 'nearest' });
     }
   };
-  refresh();
-  modal.showModal();
+  refresh(); initial=fingerprint();
+  window.AndroidAppearance?.setBalanceEditorOpen?.(true);
+  try { modal.showModal(); }
+  finally { if(!modal.open)window.AndroidAppearance?.setBalanceEditorOpen?.(false); }
   fields.scrollTop = 0;
 }
 

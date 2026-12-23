@@ -17,7 +17,7 @@ async function verifyReminderPermissions() {
       };
     });
     await tab.goto(pathToFileURL(path.join(__dirname, 'android/www/index.html')).href);
-    await tab.evaluate(() => { page = 6; render(); });
+    await tab.click('[data-go="tab:2"]');await tab.click('[data-go="reminder"]');
     const card = tab.locator('#balanceReminderSettings');
     const toggle = card.getByRole('switch', { name: '每日余额提醒' });
     const systemSettings = card.getByRole('button', { name: '打开通知设置' });

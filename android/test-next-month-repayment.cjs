@@ -36,27 +36,17 @@ async function verifyRepayment(browser, width) {
         ],
       });
     }));
-    const banner = page.locator('.repayment-preparation-link');
-    const totals = () => banner.locator('.repayment-preparation-totals strong').allTextContents();
-    const panel = page.locator('.repayment-preparation-detail');
-    const modal = page.locator('#modal');
-    const close = () => modal.getByRole('button', { name: '关闭', exact: true }).click();
     const readState = () => page.evaluate(() => ({
       amounts: [...savingsSnapshot().values()].map(account => account.balance),
       debts: data.debts.map(({ plannedPaymentAccountId, ...actual }) => actual),
       entries: data.depositEntries,
     }));
-    const assertWidth = async root => {
-      const overflow = await root.evaluate(node => [node, ...node.querySelectorAll('dd, select, section, strong')]
-        .filter(item => item.scrollWidth > item.clientWidth + 1).map(item => item.textContent));
-      assert.deepEqual(overflow, []);
-    };
 
-    assert.match(await banner.innerText(), /1 月还款准备/);
+    const totals=()=>page.evaluate(()=>repaymentPreparationAmounts(nextMonthRepaymentPlan()).map(x=>x[1]));
     assert.deepEqual(await totals(), ['¥ 3,500.00', '¥ 2,804.63', '¥ 695.37']);
-    await assertWidth(banner);
-    await page.evaluate(() => { month.value = '2026-08'; render(); });
-    assert.match(await banner.innerText(), /1 月还款准备/);
+    await page.click('[data-go="view:2"]');
+    assert.equal(await page.locator('select').count(),0);
+    assert.deepEqual(await page.evaluate(()=>{const p=nextMonthRepaymentPlan(),g=p.groups[0];return [g.balance,g.current,g.next,g.shortfall,p.bills.map(x=>x.debt.name)]}),[300463,20000,350000,69537,['逾期待扣','本月待扣','一月账单']]);
     assert(await page.evaluate(() => {
       const extra = structuredClone(data);
       const receipt = extra.incomeReceipts[0];
@@ -64,14 +54,6 @@ async function verifyRepayment(browser, width) {
       rebuildReceiptEntries(extra, receipt);
       return nextMonthRepaymentPlan(extra).covered === 350000;
     }));
-    await banner.tap();
-    assert.deepEqual(await panel.locator('.repayment-preparation-account dd').allTextContents(),
-      ['¥ 3,004.63', '¥ 200.00', '¥ 3,500.00', '¥ 695.37']);
-    assert.deepEqual(await panel.locator('.repayment-preparation-bill h4').allTextContents(),
-      ['逾期待扣', '本月待扣', '一月账单']);
-    await assertWidth(panel);
-    await close();
-
     assert(await page.evaluate(() => {
       const next = structuredClone(data);
       next.deposits.push(
@@ -82,30 +64,21 @@ async function verifyRepayment(browser, width) {
       return commitFinance(next);
     }));
     const before = await readState();
-    assert.match(await banner.innerText(), /待核对账户或余额/);
-    await banner.tap();
-    const account = panel.getByLabel('一月账单的计划扣款账户');
-    assert(await account.isEnabled());
-    await assertWidth(panel);
-    await account.selectOption('A');
-    assert.deepEqual(await totals(), ['¥ 3,500.00', '¥ 2,804.63', '¥ 695.37']);
-    await account.selectOption('C');
-    assert.match(await banner.innerText(), /待核对账户或余额/);
-    assert.match(await panel.innerText(), /待补录余额/);
-    await account.selectOption('B');
-    assert.deepEqual(await totals(), ['¥ 3,500.00', '¥ 3,500.00', '¥ 0.00']);
-    assert.deepEqual(await readState(), before);
+
+    const assign=id=>page.evaluate(id=>{const n=structuredClone(data);if(id)n.debts[0].plannedPaymentAccountId=id;else delete n.debts[0].plannedPaymentAccountId;return commitFinance(n)},id);
+    assert.equal((await totals())[2],'待核对');
+    await assign('A');assert.deepEqual(await totals(), ['¥ 3,500.00', '¥ 2,804.63', '¥ 695.37']);
+    await assign('C');assert.equal((await totals())[2],'待核对');assert(await page.evaluate(()=>nextMonthRepaymentPlan().unknown));
+    await assign('B');assert.deepEqual(await totals(), ['¥ 3,500.00', '¥ 3,500.00', '¥ 0.00']);
+    assert.deepEqual(await readState(),before);
     const exported = page.waitForEvent('download');
     await page.evaluate(() => backup());
     const backup = await exported;
     const file = await backup.path();
     const readBackup = JSON.parse(await fs.readFile(file, 'utf8'));
     assert.equal(readBackup.debts.find(bill => bill.id === 'jan').plannedPaymentAccountId, 'B');
-    await account.selectOption('');
-    assert.match(await banner.innerText(), /待核对账户或余额/);
-    assert.equal(await page.evaluate(() => Object.hasOwn(data.debts[0], 'plannedPaymentAccountId')), false);
-    assert.deepEqual(await readState(), before);
-    await close();
+
+    await assign('');assert.equal((await totals())[2],'待核对');assert.deepEqual(await readState(),before);
     const confirm = page.waitForEvent('dialog').then(async dialog => {
       assert.match(dialog.message(), /恢复将覆盖当前账本/);
       await dialog.accept();
@@ -116,12 +89,10 @@ async function verifyRepayment(browser, width) {
 
     await page.clock.setSystemTime(date('2027-01-01T00:00:00'));
     await page.clock.runFor(60000);
-    assert.match(await banner.innerText(), /2 月还款准备/);
-    assert.match(await banner.innerText(), /720\.00/);
-    await page.clock.setSystemTime(date('2027-02-01T00:00:00'));
-    await page.clock.runFor(60000);
-    assert.match(await banner.innerText(), /3 月还款准备/);
-    assert.match(await banner.innerText(), /暂无已录待还/);
+
+    assert.deepEqual(await page.evaluate(()=>[nextMonthRepaymentPlan().next,nextMonthRepaymentPlan().total]),['2027-02',72000]);
+    await page.clock.setSystemTime(date('2027-02-01T00:00:00'));await page.clock.runFor(60000);
+    assert.deepEqual(await page.evaluate(()=>[nextMonthRepaymentPlan().next,nextMonthRepaymentPlan().total]),['2027-03',0]);
     assert.deepEqual(errors, []);
     console.log('PASS', width, 'px: totals, month rollover, assignment, actual ledger invariance, export and restore');
   } finally {

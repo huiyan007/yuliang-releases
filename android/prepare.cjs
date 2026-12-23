@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 
 const root = __dirname;
 const web = path.join(root, 'android/www');
-const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../Windows-v3.1.13/yuliang-source-v3.1.13-public/build'));
-const version = '3.3.26';
+const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../.android-release-work/windows-source-323/yuliang-source-v3.2.3-public/build'));
+const version = '5.0.0';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -108,6 +108,36 @@ app = replace(app,
   '<button type="button" data-compact-action="categories" onclick="openSpendingAnalysisDetails()">分类详情</button><button type="button" onclick="openOcrImport()">识别截图</button>');
 
 // Keep the mobile entry layout while using the shared ledger, chart, and checkpoint calculations.
+const oldBalanceTodo=/^  if\(m===today.*今日余额待录.*$/m;
+assert(oldBalanceTodo.test(app),'Missing daily task integration.');
+app = app.replace(oldBalanceTodo,'');
+app = replace(app,'priority:debt.date<today?0:3','priority:debt.date<=today?0:3');
+app = replace(app,'class="todo-item" onclick=', 'class="todo-item" data-due="${task.type==="repay"&&task.date<=localDay()?(task.date===localDay()?"今天到期":"已逾期"):""}" onclick=');
+// Separate the category-only submit path from inventory, including IME submit.
+app=replace(app,'if(showSpending&&spendingEnabled)document.getElementById(\'spendingEntry\').scrollIntoView({block:\'start\'});',
+  `if(showSpending&&spendingEnabled){
+    const entry=document.getElementById('spendingEntry');
+    entry.classList.add('yl-only');
+    formTitle.textContent=m+' · '+(isMid?'月中':'月末')+'分类花费';
+    const submit=document.getElementById('modalSubmit');
+    submit.textContent='保存分类花费';
+    form.onsubmit=e=>{e.preventDefault();document.getElementById('spendingSave').click()};
+    fields.scrollTop=0;
+  }`);
+app=replace(app,'if(spendingEnabled){\n      fields.insertAdjacentHTML(\'beforeend\',spendingEntryMarkup(showSpending));',
+  'if(spendingEnabled&&showSpending){\n      fields.insertAdjacentHTML(\'beforeend\',spendingEntryMarkup(true));');
+app=replace(app,"status.textContent=saved?'分类花费已保存':'本段分类花费已清空';",
+  "status.textContent=saved?'分类花费已保存':'本段分类花费已清空';if(fields.querySelector('#spendingEntry.yl-only'))modal.close();");
+// Share exactly the same draft between preview and submission.
+const editorStart=app.indexOf('function openConsumptionEditor(');
+const submitStart=app.indexOf('  form.onsubmit=event=>{',editorStart);
+const draftStart=app.indexOf('      const next=structuredClone(data);',submitStart);
+const draftEnd=app.indexOf('      const saveSpending=spendingEditor',draftStart);
+assert(editorStart>0 && submitStart>editorStart && draftStart>submitStart && draftEnd>draftStart);
+const buildDraft=replace(app.slice(draftStart,draftEnd),'if(!pocket&&typeof confirmDailyBalanceCheckpoint','if(confirmDuplicate&&!pocket&&typeof confirmDailyBalanceCheckpoint');
+app=app.slice(0,submitStart)+'  function checkpointDraft(confirmDuplicate){\n'+buildDraft+'      return next;\n  }\n'+
+  read(path.join(root,'checkpoint-preview.js'))+'\n'+app.slice(submitStart,draftStart)+
+  '      const next=checkpointDraft(true);if(!next)return;\n'+app.slice(draftEnd);
 const dailyBalanceEditor = /function openDailyBalanceLog\(date=localDay\(\)\)\{[\s\S]*?(?=function confirmDailyBalanceCheckpoint\()/;
 const mobileBalanceSource = read(path.join(root, 'mobile-daily-balance.js'));
 const mobileEditor = mobileBalanceSource.match(/function openDailyBalanceLog\(date\)\s*\{[\s\S]*?(?=function revokeAndroidMidBalance\()/);
@@ -147,6 +177,21 @@ function openSpendingCalculation(){`);
 const oldSpendingCalculation = /function openSpendingCalculation\(\)\{[\s\S]*?(?=function openDailyBalanceComparison\()/;
 assert(oldSpendingCalculation.test(app), 'Missing spending calculation integration.');
 app = app.replace(oldSpendingCalculation, () => read(path.join(root, 'spending-reconciliation.js')).trimEnd() + '\n\n');
+
+const dailyBalanceChart = 'function spendingDailyBalanceBody(month){';
+app = replace(app, dailyBalanceChart,
+  read(path.join(root, 'daily-spending-view.js')).trimEnd() + '\n\n' + dailyBalanceChart);
+app = replace(app, "  const balance=!view.pocket&&spendingAnalysisTab==='balance';",
+  "  const balance=!view.pocket&&spendingAnalysisTab==='balance';\n  const daily=!view.pocket&&spendingAnalysisTab==='daily';");
+app = replace(app, "[['categories','花费构成'],['balance','余额走势']]",
+  "[['categories','花费构成'],['daily','每日花费'],['balance','余额走势']]");
+app = replace(app, "${balance?consumptionSwitch([['7','近 7 天'],['30','近 30 天']],String(dailyBalanceRange),",
+  "${balance||daily?consumptionSwitch([['7','近 7 天'],['30','近 30 天']],String(dailyBalanceRange),");
+app = replace(app, "'setDailyBalanceRange','余额走势范围','analysis-balance-range')+' <button type=\"button\" onclick=\"openDailyBalanceComparison()\">对比两天</button>'",
+  "'setDailyBalanceRange',daily?'每日花费范围':'余额走势范围','analysis-balance-range')+(balance?' <button type=\"button\" onclick=\"openDailyBalanceComparison()\">对比两天</button>':'')");
+app = replace(app, "balance?spendingDailyBalanceBody(m):spendingAnalysisBody(view)",
+  "daily?mobileDailySpendingBody(m):balance?spendingDailyBalanceBody(m):spendingAnalysisBody(view)");
+app = replace(app, "['categories','balance'].includes(tab)", "['categories','daily','balance'].includes(tab)");
 
 app = replace(app, '  return events;\n}\n\nfunction consumptionEventTotals',
   "  if(!pocket)events.push(...claimEvents(ledger,m));\n  return events;\n}\n\nfunction consumptionEventTotals");
@@ -251,13 +296,18 @@ app = replace(app,
 
 new vm.Script(app, { filename: `余量-Android-v${version}.js` });
 
-let html = desktopHtml.replace(match[0], () => '<script>' + app + '</script>');
-// The Windows v3 layout is scoped through this desktop-only id. Keeping it would
-// outrank the established Android responsive stylesheet and retain the side rail.
-html = replace(html, '<body id="yuliangApp">', '<body>');
-html = replace(html, 'class="rail-version">v3.2.3', 'class="rail-version">v' + version);
-html = replace(html, '</style>', '</style><link rel="stylesheet" href="mobile.css"><link rel="stylesheet" href="classification-mobile.css"><link rel="stylesheet" href="ocr.css"><link rel="stylesheet" href="mobile-design.css"><link rel="stylesheet" href="mobile-layout.css"><link rel="stylesheet" href="mobile-records.css"><link rel="stylesheet" href="payment-inbox.css"><link rel="stylesheet" href="daily-balance.css"><link rel="stylesheet" href="distribution-memo.css"><link rel="stylesheet" href="mobile-refinement.css">');
-html = replace(html, '</html>', '<script src="mobile.js"></script><script src="ocr.js"></script><script src="payment-rules.js"></script><script src="payment-inbox.js"></script><script src="balance-reminder.js"></script></html>');
+// Only mount Android shell. Keep the complete validator and calculation dependencies.
+app = replace(app, 'if(syncBusy&&!mode)return;', 'if(storageLoadFailed||syncBusy&&!mode)return;');
+app = replace(app, "if(r.remoteData&&typeof reviewLedgerDifferences", "if(!window.maskAmounts&&r.remoteData&&typeof reviewLedgerDifferences");
+app = replace(app, "setSyncStatus('同步未完成 · 可离线使用')", "setSyncStatus('同步未完成 · '+e.message)");
+assert(/render\(\);\s*$/.test(app));
+app=app.replace(/render\(\);\s*$/, '');
+// Render the same escaped comparison values as labelled pairs on small screens.
+app=replace(app,"changes.push(row([title+' · '+esc(id),esc(label(a)),esc(label(b))]))",
+  "changes.push('<div class=diff><b>'+title+' · '+esc(id)+'</b><dl><dt>本机</dt><dd>'+esc(label(a))+'</dd><dt>云端</dt><dd>'+esc(label(b))+'</dd></dl></div>')");
+app=replace(app,"table(['差异记录','本机','云端'],changes)","changes.join('')");
+const shell=read(path.join(root,'shell.html'));
+const html=shell.replace('<!--engine-->',()=>'<script>'+app+'</script>');
 for (const [, asset] of html.matchAll(/<(?:link|script)\b[^>]*\b(?:href|src)="([\w.-]+\.(?:css|js))"/g)) {
   assert(fs.existsSync(path.join(web, asset)), 'Missing Android web asset: ' + asset);
   if (asset.endsWith('.js')) new vm.Script(read(path.join(web, asset)), { filename: asset });

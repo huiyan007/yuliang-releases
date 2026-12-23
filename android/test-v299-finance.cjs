@@ -335,15 +335,60 @@ async function testFormat5(android, desktop) {
   console.log('PASS format 5: simulated desktop-to-phone download and conditional phone upload preserve all finance fields with both real validators; invalid new fields reject before upload.');
 }
 
+function spendingChartLedger(categories) {
+  const references = amount => Object.fromEntries(categories.map(key => [key, amount]));
+  return {
+    base: '2026-12', balance: 0,
+    incomes: [], budgets: [], debts: [], subsidies: [], deposits: [], monthBudgets: [], depositEntries: [],
+    consumptionMonths: [{ month: '2026-12', end: {
+      date: '2026-12-31', balances: dailyTotal(1000), outgoing: 0, sinceMid: false,
+    } }],
+    dailyBalances: Object.entries({
+      '2026-12-30': 105000, '2026-12-31': 92000, '2027-01-01': 90000, '2027-01-02': 56000,
+      '2027-01-03': 66000, '2027-01-05': 62000, '2027-01-06': 70000, '2027-01-07': 76000,
+    }).map(([date, amountCents]) => ({ date, amountCents })),
+    incomeReceipts: [{
+      id: 'duplicate', date: '2027-01-07', name: '报销到账', amount: 100, received: true,
+      allocations: [{ id: 'duplicate', name: '日常消费', kind: 'expense', amount: 100 }],
+    }],
+    reimbursements: [{
+      id: 'claim', date: '2027-01-02', name: '测试垫付', amount: 30000, channel: 'wechat', category: 'food', included: true,
+      payments: [{ date: '2027-01-03', amount: 10000, channel: 'wechat' }, { date: '2027-01-07', amount: 10000, channel: 'wechat' }],
+    }],
+    specialExpenses: [{ event: '测试活动', date: '2027-01-02', amount: 2000, category: 'food', note: '', included: true }],
+    monthlySpendingReferences: references(3100),
+    referenceHistory: { '2027-01': references(6200) },
+  };
+}
+
+function testDailySpendingParity(android, desktop) {
+  const categories = Array.from(android.run("[...new Set([...Object.keys(expenseCategories),'transfer'])]"));
+  const ledger = JSON.stringify(spendingChartLedger(categories));
+  const testLedger = `validateLedger(${ledger})`;
+  const actual = JSON.parse(android.run(`JSON.stringify(mobileDailySpendingSeries('2027-01-07', 30, ${testLedger}))`));
+  assert.deepEqual(actual.slice(-8).map(row => row.spent), [5000, 10000, 2000, 0, null, null, null, null]);
+  assert.deepEqual(actual.slice(-2).map(row => row.review), [true, true]);
+  assert.equal(actual.at(-8).dailyReference, categories.length * 100);
+  assert.equal(actual.at(-7).dailyReference, categories.length * 200);
+  if (desktop.run("typeof dailySpendingSeries === 'function'")) {
+    const expected = JSON.parse(desktop.run(`JSON.stringify(dailySpendingSeries('2027-01-07', 30, ${testLedger}).map(row => ({
+      date: row.hint, opening: row.opening, end: row.balance, dailyReference: row.fixed, spent: row.value, review: row.review,
+    })))`));
+    assert.deepEqual(actual, expected);
+    console.log('PASS 30-day spending parity with Windows across year-end, including gaps, formal balances, claims and special spending');
+  }
+}
+
 async function main() {
   const android = initialize(boot());
   const desktop = initialize(boot({}, readDesktopSource()));
   compareFinancialResults(android, desktop);
   testCategories(android, desktop);
+  testDailySpendingParity(android, desktop);
   await testFormat5(android, desktop);
 }
 
-module.exports = { fixture, initialize };
+module.exports = { readDesktopSource, fixture, initialize, spendingChartLedger };
 if (require.main === module) {
   main().catch(error => {
     console.error(error);

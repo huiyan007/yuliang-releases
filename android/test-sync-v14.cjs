@@ -26,7 +26,8 @@ function setup(){
  const hash=s=>require('crypto').createHash('sha256').update(s).digest('hex').toUpperCase();
  return {a,state,raw,sync,hash};
 }
-(async()=>{
+module.exports={setup};
+if(require.main===module)(async()=>{
  const t=setup(),{a,state,raw,sync,hash}=t;const source=JSON.parse(raw);const altered={...source,balance:50};const remoteRaw=JSON.stringify(altered);state.cloud={format:5,revision:'desktop-5',updatedUtc:'2026-11-05T00:00:00Z',device:'desktop',data:remoteRaw};
  const before=a.run('JSON.stringify(data)');let result=await sync();assert.equal(result.status,'conflict');assert.equal(state.writes.length,0);assert.equal(a.run('JSON.stringify(data)'),before);
  result=await sync(raw,'cloud','desktop-5');assert.equal(result.data,remoteRaw);assert.equal(result.revision,'desktop-5');assert.equal(state.backups.at(-1).data,raw);assert.equal(state.backups.at(-1).tag,'before-download');assert.equal(state.writes.length,0);

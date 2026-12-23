@@ -55,8 +55,11 @@
 
   window.openBalanceReminderDate = date => {
     if (!validDate(date) || date > localDay()) return;
-    if (modal.open) modal.close();
-    openDailyBalanceLog(date);
+    if (modal.open) {
+      if (!modal.dispatchEvent(new Event('cancel',{cancelable:true}))) return;
+      modal.close();
+    }
+    openDailyBalanceLog(localDay());
   };
   window.refreshBalanceReminder();
 })();

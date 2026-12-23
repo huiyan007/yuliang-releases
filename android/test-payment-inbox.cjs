@@ -32,35 +32,13 @@ async function runUi() {
       window.AndroidOcr = { pickImage(requestId) { window.mockPickerRequest = requestId; } };
     });
     await page.goto('https://app.yuliang.local/index.html');
-    const ledger = () => page.evaluate(() => JSON.parse(localStorage.getItem('yuliang-finance-android-test-v1')));
-    assert.equal((await ledger()).expenseEntries?.length || 0, 0);
-    await page.locator('#nav button').nth(2).click();
-    await page.locator('[data-payment-inbox]').click();
-    const inbox = page.locator('#paymentInbox');
-    const review = page.locator('#paymentReview');
-    assert.equal(await inbox.getByText('通知调试').count(), 0);
-    await inbox.getByRole('button', { name: '识别付款截图' }).click();
-    const payload = {
-      ok: true, imageId: 'b'.repeat(64), lines: [], paymentLines: [{ text: '¥26.10' }, { text: '商户：瑞幸咖啡' }],
-      preview: 'data:image/jpeg;base64,AA==',
-    };
-    await page.evaluate(payload => window.onAndroidOcrResult({ requestId: window.mockPickerRequest, ...payload }), payload);
-    assert.equal(await review.locator('[name=amount]').inputValue(), '26.10');
-    assert.equal(await review.locator('[name=merchant]').inputValue(), '瑞幸咖啡');
-    await review.locator('[name=direction]').selectOption('expense');
-    await review.getByRole('button', { name: '确认保存' }).click();
-    await review.waitFor({ state: 'hidden' });
-    await inbox.getByRole('button', { name: '关闭', exact: true }).click();
-    await page.evaluate(payload => window.onAndroidOcrShared({ requestId: 'share-one', ...payload }), payload);
-    assert.match(alerts.at(-1), /已保存/);
-    await page.evaluate(payload => window.onAndroidOcrShared({ requestId: 'share-two', ...payload,
-      imageId: 'c'.repeat(64), paymentLines: [] }), payload);
-    assert(await review.isVisible());
-    assert.equal(await review.locator('[name=amount]').inputValue(), '');
-    await review.getByRole('button', { name: '取消' }).click();
-    await page.reload();
-    assert.equal((await ledger()).expenseEntries.length, 1);
-    assert.deepEqual(errors, []);
-    console.log('PASS payment screenshot UI: local recognition review, shared image fallback, duplicate protection and ledger persistence.');
-  } finally { await browser.close(); }
+
+    const before=await page.evaluate(()=>JSON.stringify(data));
+    for(const index of [0,1,2]){
+      await page.locator('#nav button').nth(index).click();
+      assert.equal(await page.locator('[data-payment-inbox],#paymentInbox,#paymentReview').count(),0);
+    }
+    assert.equal(await page.evaluate(()=>JSON.stringify(data)),before);assert.deepEqual(errors,[]);
+    console.log('PASS no inbox routes');
+  }finally{await browser.close()}
 }

@@ -15,7 +15,14 @@ public class MainActivity extends Activity {
  private boolean backPending;
  private OnBackInvokedCallback backCallback;
 
- public void onCreate(Bundle state){super.onCreate(state);web=new WebView(this);
+ public void onCreate(Bundle state){super.onCreate(state);web=new WebView(this) {
+   @Override public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback) {
+    return balanceEditorOpen ? null : super.startActionMode(callback);
+   }
+   @Override public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback,int type) {
+    return balanceEditorOpen ? null : super.startActionMode(callback,type);
+   }
+  };
  frame=new FrameLayout(this);
  frame.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));
  setContentView(frame);
@@ -40,7 +47,28 @@ public class MainActivity extends Activity {
   return insets.consumeSystemWindowInsets();
  });
  frame.requestApplyInsets();web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.addJavascriptInterface(new Object(){@JavascriptInterface public void save(String json,String name){runOnUiThread(()->{pending=json;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,2);});}},"AndroidBackup");
- web.setWebViewClient(new WebViewClient(){public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){Uri u=r.getUrl();if("https".equals(u.getScheme())&&"app.yuliang.local".equals(u.getHost())){String p=u.getPath();if(p==null||p.equals("/"))p="/index.html";if(p.contains(".."))return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));try{return new WebResourceResponse(p.endsWith(".css")?"text/css":p.endsWith(".js")?"text/javascript":"text/html","UTF-8",getAssets().open("www"+p));}catch(IOException e){return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}}if("data".equals(u.getScheme())&&u.toString().startsWith("data:image/jpeg;base64,"))return null;return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !"app.yuliang.local".equals(r.getUrl().getHost());}public void onPageFinished(WebView v,String url){super.onPageFinished(v,url);if("https://app.yuliang.local/index.html".equals(url)){ocr.onPageReady();reminderPageReady=true;openReminder(getIntent());}}});
+ web.setWebViewClient(new WebViewClient(){
+  public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+   Uri u = r.getUrl();
+   if ("https".equals(u.getScheme()) && "app.yuliang.local".equals(u.getHost())) {
+    String p = u.getPath();
+    if (p == null || p.equals("/")) p = "/index.html";
+    if (!p.contains("..")) {
+     String mime = "text/html";
+     if (p.endsWith(".css")) mime = "text/css";
+     else if (p.endsWith(".js")) mime = "text/javascript";
+     else if (p.endsWith(".svg")) mime = "image/svg+xml";
+     try {
+      return new WebResourceResponse(mime, "UTF-8", getAssets().open("www"+p));
+     } catch (IOException ignored) {}
+    }
+   }
+   if ("data".equals(u.getScheme()) && u.toString().startsWith("data:image/jpeg;base64,")) return null;
+   return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+  }
+  public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !"app.yuliang.local".equals(r.getUrl().getHost());}
+  public void onPageFinished(WebView v,String url){super.onPageFinished(v,url);if("https://app.yuliang.local/index.html".equals(url)){ocr.onPageReady();reminderPageReady=true;openReminder(getIntent());}}
+ });
  web.setWebChromeClient(new WebChromeClient(){
   @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> callback,FileChooserParams params){
    if(chooser!=null)chooser.onReceiveValue(null);
@@ -70,14 +98,16 @@ public class MainActivity extends Activity {
   }
  });
  web.loadUrl("https://app.yuliang.local/index.html");
- if(state==null)ocr.onSharedIntent(getIntent());
+ 
  }
 
  private boolean isSystemDark() {
   return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
  }
 
+ private volatile boolean balanceEditorOpen;
  public final class AppearanceBridge {
+  @JavascriptInterface public void setBalanceEditorOpen(boolean open) { balanceEditorOpen=open; }
   @JavascriptInterface public boolean isSystemDark() { return MainActivity.this.isSystemDark(); }
   @JavascriptInterface public void setDark(boolean dark) {
    runOnUiThread(() -> { if (!isDestroyed()) applySystemBars(dark); });
@@ -123,7 +153,7 @@ public class MainActivity extends Activity {
   });
  }
 
- protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);ocr.onSharedIntent(intent);openReminder(intent);}
+ protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);openReminder(intent);}
  protected void onDestroy(){if(Build.VERSION.SDK_INT>=33&&backCallback!=null)getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);if(ocr!=null)ocr.close();if(sync!=null)sync.close();if(web!=null){web.removeJavascriptInterface("AndroidSync");web.removeJavascriptInterface("AndroidOcr");web.removeJavascriptInterface("AndroidAppearance");web.destroy();}super.onDestroy();}
  @Override protected void onResume(){super.onResume();BalanceReminder.schedule(this,true);updateReminderSettings();}
  @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results){

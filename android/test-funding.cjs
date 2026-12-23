@@ -32,48 +32,17 @@ async function verifyFunding() {
         render();
       });
 
-      const after = tab.locator('[data-compact-action="after-funding"]');
-      const balance = tab.locator('.compact-balance-card > strong');
-      const [buttonBox, balanceBox, cardBox] = await Promise.all([
-        after.boundingBox(), balance.boundingBox(), tab.locator('.compact-balance-card').boundingBox(),
-      ]);
-      assert(buttonBox.x >= balanceBox.x + balanceBox.width, 'Funding button must sit to the right of the balance');
-      assert(buttonBox.x + buttonBox.width <= cardBox.x + cardBox.width, 'Funding button must fit inside the card');
-      assert(buttonBox.height >= 44, 'Funding button must retain its touch target');
-      await after.click();
-      const detail = tab.locator('[data-compact-view="after-funding"]');
-      assert.match(await detail.innerText(), /测试低保2609 \/ 2610/);
-      assert.match(await detail.innerText(), /2026-11-20/);
-      assert.doesNotMatch(await detail.innerText(), /盘点当日收入|其他收入/);
-      await tab.evaluate(() => closeCompactDetails());
 
-      const funding = tab.locator('[data-compact-action="funding"]');
-      const fundingBox = await funding.boundingBox();
-      const annualBox = await tab.locator('.compact-annual-entry').boundingBox();
-      const labelBox = await funding.locator(':scope > span').boundingBox();
-      const amountBox = await funding.locator('strong').boundingBox();
-      const arrowBox = await funding.locator('svg').boundingBox();
-      assert.match(await funding.innerText(), /2,100\.00/);
-      assert.equal(fundingBox.width, annualBox.width, 'Monthly funding must fill the card row');
-      assert(fundingBox.height >= 44, 'Monthly funding must retain its touch target');
-      assert(labelBox.x + labelBox.width < amountBox.x && amountBox.x + amountBox.width < arrowBox.x,
-        'Label, amount and arrow must each have space on one row');
-      assert(Math.abs(arrowBox.x + arrowBox.width - (fundingBox.x + fundingBox.width)) <= 1,
-        'Monthly funding arrow must align to the right edge');
-      await funding.click();
-      const monthly = await tab.locator('[data-compact-view="funding"]').innerText();
-      assert.match(monthly, /盘点当日收入/);
-      assert.match(monthly, /其他收入/);
-      await tab.evaluate(() => closeCompactDetails());
-
-      await tab.locator('[data-compact-action="daily"]').click();
-      assert.match(await tab.locator('.compact-funding-timeline').innerText(), /月中盘点当日 · 顺序未确认/);
+      const result=await tab.evaluate(()=>{
+        const stats=consumptionMonthStats('2026-11',data,'daily'),rows=compactFundingEntries(stats);
+        return [rows.map(x=>[x.date,compactFundingSource(x)]),stats.flow.income,compactFundingTimeline(stats),monthlyCountedIncome('2026-11')];
+      });
+      assert.deepEqual(result[0],[['2026-11-20','测试低保2609 / 2610'],['2026-11-15','盘点当日收入'],['2026-11-10','其他收入']]);
+      assert.equal(result[1],210000);assert.match(result[2],/月中盘点当日 · 顺序未确认/);assert.equal(result[3],86544);
+      assert.equal(await tab.locator('[data-compact-action]').count(),0);
       await tab.close();
-      console.log('PASS funding detail, attribution months and balance card layout at ' + width + ' px');
     }
-  } finally {
-    await browser.close();
-  }
+    console.log('PASS funding by date, attribution and checkpoint tie');
+  }finally{await browser.close()}
 }
-
-verifyFunding().catch(error => { console.error(error); process.exitCode = 1; });
+verifyFunding();

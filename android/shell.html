@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>余量</title><link rel="stylesheet" href="trio.css"></head><body>
+<main id="content"></main><nav aria-label="主导航" id="nav"></nav>
+<input hidden type="month" id="month"><span id="syncBadge" hidden></span>
+<dialog id="modal" aria-labelledby="formTitle"><form id="form">
+<header><h2 id="formTitle"></h2><button type="button" id="cancelEntry" onclick="modal.close()">取消</button></header>
+<div id="fields"></div><div class="row"><span>余额合计</span><strong id="dailyBalanceTotal" aria-live="polite"></strong></div>
+<button type="submit" id="modalSubmit" class="primary">保存余额</button></form></dialog>
+<dialog id="accountSheet" aria-labelledby="accountTitle"></dialog>
+<dialog id="syncModal" aria-labelledby="syncHeading"><h3 id="syncHeading"></h3><div id="syncMessage"></div><div id="syncActions"></div></dialog>
+<input id="restore" type="file" accept="application/json" hidden>
+<!--engine--><script src="mobile.js"></script><script src="trio.js"></script><script src="balance-reminder.js"></script></body></html>
