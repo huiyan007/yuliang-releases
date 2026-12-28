@@ -15,9 +15,10 @@ function Invoke-BuildStep { $command=$args[0]; $args=$args[1..($args.Count-1)]
 Invoke-BuildStep node prepare.cjs "$tool\windows-source-323\yuliang-source-v3.2.3-public\build"
 New-Item -ItemType Directory -Force $dest,"$stage/assets","$stage/classes","$stage/dex","$stage/java" |Out-Null
 New-Item -ItemType Directory "$stage/assets/www" | Out-Null
-foreach($asset in 'index.html','trio.css','trio.js','mobile.js','balance-reminder.js','brand-alipay.svg','brand-wechat.svg','payment-rules.js','payment-inbox.js','ocr.js') {
+foreach($asset in 'index.html','trio.css','trio.js','mobile.js','balance-reminder.js','payment-rules.js','payment-inbox.js','ocr.js') {
  Copy-Item "android/www/$asset" "$stage/assets/www"
 }
+Get-ChildItem -LiteralPath 'android/www' -File -Filter 'brand-*.svg' | Copy-Item -Destination "$stage/assets/www"
 Copy-Item "$src/res" "$stage/res" -Recurse
 function Copy-PreviewSource($path,$target) {
  $s=[IO.File]::ReadAllText((Resolve-Path $path)).Replace('cn.yuliang.finance.test','cn.yuliang.finance.triopreview3').Replace('>余量<','>余量体验版 3<')

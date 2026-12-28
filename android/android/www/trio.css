@@ -85,6 +85,8 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .channel{display:inline-grid;place-items:center;vertical-align:middle;width:32px;height:32px;border-radius:10px;margin-right:8px;background:var(--soft);color:var(--green);pointer-events:none}
 .channel.wechat{background:#e2f8eb}.channel.alipay{background:#eaf3ff}
 .dark .channel.wechat{background:#133d2c}.dark .channel.alipay{background:#192f4e}
+.channel.branded{background:#edf2f1}
+.channel img{object-fit:contain}
 #dailyBalanceEditor label>span{display:flex;align-items:center}
 #dailyBalanceEditor label>span .channel{flex:none}
 .source{display:inline-block;margin-left:6px;color:var(--green);font-size:.75rem;font-weight:500}

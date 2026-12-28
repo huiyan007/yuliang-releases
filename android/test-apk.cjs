@@ -1,8 +1,54 @@
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),{chromium}=require('playwright'),{dest}=require('./trio-harness.cjs');
 const jar='D:/Programs/STM32CubeMX/jre/bin/jar.exe';
-const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.1.apk'));
+const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.2.apk'));
 const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'yl-verify-'));
 require('child_process').execFileSync(jar,['xf',apk,'assets/www'],{cwd:dir,windowsHide:true});
+
+async function verifyBrandIcons(p) {
+ const names=['中国农业银行','工行','邮储银行','支付宝荷包','微信钱包','中行','建行','招行','交行','中信银行','光大银行',
+  '民生银行','平安银行','上海浦东发展银行','兴业银行','华夏银行','广发银行','北京银行','上海银行','郑州银行','网商银行','现金'];
+ const keys=['abc','icbc','psbc','alipay','wechat','boc','ccb','cmb','comm','citic','ceb','cmbc','spabank','spdb','cib','hxb',
+  'gdb','bob','bosc','zzbank','mybank'];
+ const file=key=>'brand-'+key+'.svg';
+ const images=locator=>locator.evaluateAll(nodes=>Promise.all(nodes.map(async img=>{
+  await img.decode();return img.naturalWidth>0&&img.getAttribute('src');
+ })));
+ assert(await p.evaluate(labels=>commitFinance({
+  ...data,
+  deposits:labels.map((name,index)=>({id:'brand-'+index,name,amount:100,balanceStartDate:'2026-12-01',
+   ...(index===0?{dailySpendingCard:true}:{})})),
+  debts:[
+   {id:'jd-test',name:'京东白条',date:'2026-12-18',amount:20,paid:false},
+   {id:'huabei-test',name:'支付宝花呗',date:'2026-12-18',amount:30,paid:false},
+  ],
+ }),names));
+ await p.locator('[data-go="view:1"]').click();
+ assert.deepEqual(await images(p.locator('.account img')),keys.map(file));
+ assert.equal(await p.locator('.account').filter({hasText:'现金'}).locator('.channel.card svg').count(),1);
+ for(const width of [320,360,393]){
+  await p.setViewportSize({width,height:800});
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Account list overflow at ${width}px`);
+ }
+ await p.screenshot({path:dest+'/brand-accounts.png'});
+ await p.locator('.account').filter({hasText:'中国农业银行'}).click();
+ assert.deepEqual(await images(p.locator('#accountSheet header img')),[file('abc')]);
+ await p.locator('#accountSheet [data-go=dismiss]').click();
+ await p.locator('[data-go=back]').click();
+ await p.locator('[data-go="view:2"]').click();
+ for(const [label,key] of [['京东白条','jd'],['支付宝花呗','huabei']]){
+  const row=p.locator('main .row:visible').filter({hasText:label}).first();
+  assert.deepEqual(await images(row.locator('img')),[file(key)]);
+ }
+ await p.locator('[data-go=back]').click();
+ await p.click('.lead .primary');
+ assert.deepEqual(await images(p.locator('#dailyBalanceEditor img')),['wechat','wechat','alipay','abc'].map(file));
+ await p.screenshot({path:dest+'/brand-balance.png'});
+ await p.evaluate(()=>mobileBack());
+ await p.locator('.lead [data-go="day:2026-12-18"]').click();
+ assert.deepEqual(await images(p.locator('main .channel img')),['wechat','wechat','alipay','abc'].map(file));
+ console.log('PASS offline SVGs for bank aliases, account details, repayment brands and linked-card balances at 320/360/393 px');
+}
+
 (async()=>{
  const browser=await chromium.launch({channel:'chrome'});
  try{
@@ -38,6 +84,7 @@ require('child_process').execFileSync(jar,['xf',apk,'assets/www'],{cwd:dir,windo
  await p.evaluate(()=>mobileBack());
  await p.screenshot({path:dest+'/apk-browser.png'});
  await p.reload();assert.equal(await p.innerText('.hero strong'),'40.04');
+ await verifyBrandIcons(p);
  assert.deepEqual(errors,[]);
  console.log('PASS APK assets, isolated app origin, mocked native callbacks, daily entry, reload and cents');
  }finally{await browser.close()}

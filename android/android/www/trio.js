@@ -27,14 +27,41 @@ window.maskAmounts=localStorage.getItem('yl-mask')==='1';
 window.togglePrivacy=()=>{window.maskAmounts=!window.maskAmounts;localStorage.setItem('yl-mask',window.maskAmounts?'1':'0');render()};
 const num=v=>v==null?'—':window.maskAmounts?'••••':Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const amt=c=>num(c==null?null:c/100);
-// Local Simple Icons glyphs. A generic card has no implied issuer.
-window.channelIcon=key=>{
- const brand=key==='wechat1'||key==='wechat2'?'wechat':key==='alipay'?'alipay':'';
- const glyph=brand?'<img src="brand-'+brand+'.svg" width="21" height="21" draggable="false" alt="">':
-  key==='bank'?'<svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10H22M6 15H10"/></svg>':'';
- return glyph?'<span class="channel '+(brand||'card')+'">'+glyph+'</span>':'';
+// Local Simple Icons and the bank marks bundled with the Windows app.
+const brands=[
+ ['huabei',/花呗|^huabei\b/i],['jd',/京东|^(?:白条|金条|jd\b)/i],
+ ['wechat',/微信|^wechat\b/i],['alipay',/支付宝|^alipay\b/i],
+ ['abc',/农业银行|^(?:农行|abc\b)/i],['boc',/中国银行|^(?:中行|boc\b)/i],
+ ['icbc',/工商银行|^(?:工行|icbc\b)/i],['ccb',/建设银行|^(?:建行|ccb\b)/i],
+ ['cmb',/招商银行|^(?:招行|cmb\b)/i],['psbc',/邮政储蓄|邮储|^psbc\b/i],
+ ['comm',/交通银行|^(?:交行|comm\b)/i],['citic',/中信银行|^(?:中信|citic\b)/i],
+ ['ceb',/光大银行|^(?:光大|ceb\b)/i],['cmbc',/民生银行|^(?:民生|cmbc\b)/i],
+ ['spabank',/平安银行|^(?:平安信用卡|spabank\b)/i],
+ ['spdb',/浦发|上海浦东发展银行|^spdb\b/i],['cib',/兴业银行|^(?:兴业|cib\b)/i],
+ ['hxb',/华夏银行|^(?:华夏|hxb\b)/i],['gdb',/广发银行|^(?:广发|gdb\b)/i],
+ ['bob',/北京银行|^bob\b/i],['bosc',/上海银行|^bosc\b/i],
+ ['zzbank',/郑州银行|^zzbank\b/i],['mybank',/网商银行|^mybank\b/i],
+];
+const accountBrand=name=>brands.find(([,pattern])=>pattern.test((name||'').trim()))?.[0];
+const brandIcon=key=>{
+ const style=key==='wechat'||key==='alipay'?key:'branded';
+ return '<span class="channel '+style+'"><img src="brand-'+key+'.svg" width="21" height="21" draggable="false" alt=""></span>';
 };
-const accountIcon=name=>channelIcon(/^微信|^wechat/i.test(name)?'wechat1':/^支付宝|^alipay/i.test(name)?'alipay':/银行|信用卡|银行卡|储蓄卡/.test(name)?'bank':'');
+const cardIcon='<span class="channel card"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10H22M6 15H10"/></svg></span>';
+window.channelIcon=key=>{
+ if(key==='wechat1'||key==='wechat2')return brandIcon('wechat');
+ if(key==='alipay')return brandIcon('alipay');
+ if(key==='bank'){
+  const brand=accountBrand(dailySpendingCard(data)?.name);
+  return brand?brandIcon(brand):cardIcon;
+ }
+ return '';
+};
+const accountIcon=name=>{
+ const brand=accountBrand(name);
+ if(brand)return brandIcon(brand);
+ return /银行|信用卡|储蓄卡/.test(name)?cardIcon:'';
+};
 document.addEventListener('contextmenu',e=>{
  if(!e.target.closest('#davUser,#davPassword,#davServer'))e.preventDefault();
 });
@@ -145,7 +172,7 @@ function income(m){
 }
 const sheet=document.getElementById('accountSheet');
 const snapshot=m=>m===current()?savingsSnapshot():savingsSnapshot(data,monthEnd(m));
-const accountGlyph=a=>accountIcon(a.name)||channelIcon('bank');
+const accountGlyph=a=>accountIcon(a.name)||cardIcon;
 const yuan=c=>c===null||window.maskAmounts?amt(c):'¥'+amt(c);
 function savings(m){
  const states=snapshot(m);
@@ -209,7 +236,7 @@ const settings={
  reminder:['每日余额提醒','<div id="balanceReminderSettings" hidden></div>'+(window.AndroidBalanceReminder?'':'请在 Android 应用内设置提醒时间。')],
  updates:['检查更新',updatePanel()],
  notes:['更新日志','<h3>v5.0.0</h3><p>首页录余额，统计按日查询，我的集中管理同步与偏好。收入、存款、还款仅供查询。</p><h3>v3.3.27</h3><p>支持每日花费与跨月补录。</p>'],
- about:['关于余量','<h2>余量</h2><p>Android v'+APP_VERSION+'</p><p>手机记录日常余额，电脑管理完整账本。</p><small>微信、支付宝图标来自 Simple Icons v15。</small>']
+ about:['关于余量','<h2>余量</h2><p>Android v'+APP_VERSION+'</p><p>手机记录日常余额，电脑管理完整账本。</p><small>微信、支付宝图标来自 Simple Icons。银行及还款品牌图标沿用 Windows 版的本地资源。</small>']
 };
 function drawNav(){
  nav.hidden=!!detail||storageLoadFailed;
