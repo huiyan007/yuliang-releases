@@ -1,8 +1,8 @@
-# 余量 Android v5.0.0 · 三栏正式版
+# 余量 Android v5.0.1 · 三栏版
 
 首页录余额与查询三项财务明细，统计按日期查看，最右侧「我的」管理同步、备份、偏好和更新。账务写入入口仅每日余额。早期布局文档与 focus 资源只供历史对照。
 
-在 yuliang-releases/android 运行 node prepare.cjs 两次，输入默认指向工作区 .android-release-work/windows-source-323/yuliang-source-v3.2.3-public/build。手写入口为 shell.html、android/www/trio.js、trio.css、mobile.js 和 mobile-daily-balance.js。不要只修改生成的 android/www/index.html。
+在 yuliang-releases/android 运行 `node prepare.cjs`，输入默认指向工作区 .android-release-work/windows-source-323/yuliang-source-v3.2.3-public/build。日常消费卡互转和存取统计按 Windows v3.2.12 的口径实现，逻辑在 `transfer-accounting.js`。
 
 在工作区使用 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build-preview.ps1。脚本使用本地 SDK 36、D8 和 JDK，生成独立包 cn.yuliang.finance.triopreview3，采用一次性本地证书。重建会产生不同证书和 APK 摘要。不要用于覆盖安装。测试依赖 Node、Playwright、Chrome、原 Windows 构建输入和三栏交付/old 中的旧 Android 基线。先构建再运行所有 test-*.cjs 和 node test-payment-inbox.cjs --ui。详细步骤见三栏交付/验收报告.md。
 

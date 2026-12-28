@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),{chromium}=require('playwright'),{dest}=require('./trio-harness.cjs');
 const jar='D:/Programs/STM32CubeMX/jre/bin/jar.exe';
-const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.0.apk'));
+const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.1.apk'));
 const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'yl-verify-'));
 require('child_process').execFileSync(jar,['xf',apk,'assets/www'],{cwd:dir,windowsHide:true});
 (async()=>{

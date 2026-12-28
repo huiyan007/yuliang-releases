@@ -50,8 +50,8 @@ const picker=()=>`<label class="picker"><input type="month" aria-label="查询�
 const header=title=>`<header>${detail?btn('back',icon(4),'back','返回'):''}<h2>${title}</h2>${detail==='day'?'':picker()}</header>`;
 const through=m=>m===current()?today():monthEnd(m);
 const series=(m,n)=>mobileDailySpendingSeries(through(m),n||Number(through(m).slice(-2)));
-const summary=m=>{
- const {interval,caption,estimated}=monthlySpendingDisplay(m);
+const summary=(m,display=monthlySpendingDisplay(m))=>{
+ const {interval,caption,estimated}=display;
  const state=estimated||!interval?'':caption.includes('结算')?'已结算':'盘点';
  return {amount:amt(interval?.spent),tag:state?'<span class="source">'+state+'</span>':'',
   note:caption==='待录月初余额'?'请在电脑完善月初余额并同步':''};
@@ -103,11 +103,11 @@ function home(){
 }
 function statsPage(){
  const all=series(period,0),points=range?series(period,range):all;
- const valid=all.filter(p=>p.spent!==null).map(p=>p.spent),summaryView=summary(period);
+ const metrics=mobileSpendingMetrics(period,all),summaryView=summary(period,metrics.monthly);
  const toggle=(key,items,selected)=>'<div class="switch">'+items.map(([v,name])=>btn(key+':'+v,name,v===selected?'on':'')).join('')+'</div>';
  return header('统计')+hero((period===current()?'本月':'当月')+'已花（元）'+summaryView.tag,summaryView.amount,summaryView.note)+
- row('日均 · '+valid.length+' 天',valid.length?amt(Math.round(valid.reduce((s,v)=>s+v,0)/valid.length)):'—')+
- row('单日最高',valid.length?amt(Math.max(...valid)):'—')+
+ row('日均 · '+metrics.days+' 天',amt(metrics.average))+
+ row('单日最高',amt(metrics.peak))+
  '<section>'+toggle('metric',[['spent','每日花费'],['end','余额走势']],metric)+toggle('range',[[7,'近 7 天'],[30,'近 30 天'],[0,'本月']],range)+
  '<small>'+points[0].date+' 至 '+points.at(-1).date+'</small>'+chart(points,metric)+'</section>'+
  box(metric==='spent'?'每日花费':'日常余额','<small>日常花费不含特殊支出</small>'+points.reverse().map(p=>item('day:'+p.date,p.date,metric==='spent'?label(p):amt(p.end))).join(''));
@@ -117,7 +117,7 @@ function datePage(){
  const checkpoint=consumptionRecord(day.slice(0,7),data,'daily');
  const formal=[checkpoint?.mid,checkpoint?.end].some(x=>x?.date===day&&consumptionBalanceTotal(x.balances,'daily')!==null);
  const flow=consumptionEventTotals(consumptionEvents(day.slice(0,7),data,'daily'),day,day);
- const adjustments=[['收入拨入',flow.income],['转回',flow.transferIn],['垫付',flow.advance],['报销到账',flow.refunded],['确认自付',flow.selfPaid]].filter(([,v])=>v).map(([k,v])=>row(k,amt(v))).join('');
+ const adjustments=[['收入拨入',flow.income],['转入',flow.transferIn],['日常消费卡转出',flow.cardOut],['垫付',flow.advance],['报销到账',flow.refunded],['确认自付',flow.selfPaid]].filter(([,v])=>v).map(([k,v])=>row(k,amt(v))).join('');
  return header(day)+hero('日常花费（元）',label(p))+box('计算依据',
  row(day.endsWith('-01')?'月初余额':'前日余额',amt(p.opening))+row(formal?'正式盘点余额':'当日余额',amt(p.end))+
  (formal&&record?row('每日实录',amt(record.amountCents)):'')+

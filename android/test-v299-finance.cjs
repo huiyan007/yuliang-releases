@@ -207,6 +207,7 @@ async function testFormat5(android, desktop) {
   const desktopData = desktop.run(`
     JSON.stringify(validateLedger({
       ...data,
+      deposits: data.deposits.map(account => account.id === 'A' ? {...account, dailySpendingCard:true} : account),
       consumptionMonths: [...data.consumptionMonths, {month:'2027-01',opening:{wechat:null,alipay:null,bank:null,total:1000}}],
       dailyBalances: [...data.dailyBalances, {date:'2027-01-08',amountCents:50000}],
       reimbursements: [{id:'claim',name:'测试报销',date:'2027-01-02',amount:30000,channel:'wechat',category:'food',included:true,
@@ -372,11 +373,112 @@ function testDailySpendingParity(android, desktop) {
   assert.equal(actual.at(-7).dailyReference, categories.length * 200);
   if (desktop.run("typeof dailySpendingSeries === 'function'")) {
     const expected = JSON.parse(desktop.run(`JSON.stringify(dailySpendingSeries('2027-01-07', 30, ${testLedger}).map(row => ({
-      date: row.hint, opening: row.opening, end: row.balance, dailyReference: row.fixed, spent: row.value, review: row.review,
+      date: row.hint, opening: row.opening, end: row.balance, dailyReference: row.fixed,
+      allowance: row.allowance, spent: row.value, review: row.review,
     })))`));
     assert.deepEqual(actual, expected);
     console.log('PASS 30-day spending parity with Windows across year-end, including gaps, formal balances, claims and special spending');
   }
+}
+
+function accountTransferFixture(categories) {
+  const account = (id, name, extra) => ({ id, name, amount: 10000, balanceStartDate: '2026-12-01', ...extra });
+  const transfer = (id, date, fromAccountId, toAccountId, amount) =>
+    ({ id, date, fromAccountId, toAccountId, amount, purpose: id, voided: false });
+  const manual = (id, date, accountId, direction, amount, voided = false) =>
+    ({ id, date, accountId, direction, amount, kind: 'manual', voided, purpose: id });
+  return {
+    ...spendingChartLedger(categories),
+    deposits: [
+      account('alipay', '支付宝荷包', { savingsInclusion: { initial: true, changes: [] } }),
+      account('abc', '中国农业银行', { dailySpendingCard: true, savingsInclusion: { initial: false, changes: [] } }),
+      account('saving', '备用金', { savingsInclusion: { initial: true, changes: [{ date: '2027-01-05', included: false }] } }),
+      account('wallet', '备用余额', { savingsInclusion: { initial: false, changes: [] } }),
+    ],
+    transfers: [
+      transfer('跨月拨入', '2026-12-31', 'alipay', 'abc', 400),
+      transfer('拨入农行', '2027-01-02', 'alipay', 'abc', 2000),
+      transfer('存款内互转', '2027-01-03', 'alipay', 'saving', 300),
+      transfer('农行转回', '2027-01-04', 'abc', 'alipay', 600),
+      transfer('变更后转账', '2027-01-05', 'alipay', 'saving', 300),
+      transfer('非存款内互转', '2027-01-06', 'saving', 'wallet', 100),
+      transfer('待撤销拨入', '2027-01-06', 'alipay', 'abc', 700),
+    ],
+    depositEntries: [
+      manual('普通取用', '2027-01-03', 'alipay', -1, 50),
+      manual('变更前存入', '2027-01-04', 'saving', 1, 100),
+      manual('变更后存入', '2027-01-05', 'saving', 1, 125),
+      manual('作废取用', '2027-01-04', 'alipay', -1, 80, true),
+    ],
+    consumptionMonths: [{ month: '2026-12', opening: dailyTotal(600),
+      end: { date: '2026-12-31', balances: dailyTotal(1000), outgoing: 0, sinceMid: false } }],
+    dailyBalances: Object.entries({
+      '2026-12-30': 60000, '2027-01-01': 100000, '2027-01-02': 300000, '2027-01-03': 290000,
+      '2027-01-04': 230000, '2027-01-05': 230000, '2027-01-06': 230000,
+    }).map(([date, amountCents]) => ({ date, amountCents })),
+    incomeReceipts: [],
+    reimbursements: [],
+    specialExpenses: [{ event: '特殊花费', date: '2027-01-03', amount: 2500, category: 'food', note: '', included: false }],
+  };
+}
+
+function testAccountTransferParity(android, desktop) {
+  const categories = Array.from(android.run("[...new Set([...Object.keys(expenseCategories),'transfer'])]"));
+  desktop.ctx.payload = accountTransferFixture(categories);
+  desktop.run('for(const transfer of payload.transfers) rebuildTransferEntries(payload,transfer); data=validateLedger(payload); localStorage.setItem(KEY,JSON.stringify(data))');
+  const beforeVoid = json(desktop, 'data');
+  assert.equal(desktop.run("voidAccountTransfer('待撤销拨入')"), true);
+  const ledger = json(desktop, 'data');
+  android.ctx.payload = ledger;
+  assert.deepEqual(json(android, 'data=validateLedger(payload)'), ledger);
+  assert.equal(ledger.depositEntries.length, ledger.transfers.length * 2 + 4);
+
+  const compare = expression => {
+    const actual = json(android, expression);
+    assert.deepEqual(actual, json(desktop, expression), expression);
+    return actual;
+  };
+  assert.deepEqual(compare("monthlyDepositFlow('2026-12')"), { incoming: 0, outgoing: 400, net: -400 });
+  assert.deepEqual(compare("monthlyDepositFlow('2027-01')"), { incoming: 700, outgoing: 2350, net: -1650 });
+  assert.equal(compare("monthlyIncomeProgress('2027-01').actual"), 0);
+  assert.equal(compare("monthlySpendingDisplay('2026-12').interval.spent"), 0);
+  const month = compare("monthlySpendingDisplay('2027-01').interval");
+  assert.deepEqual([month.funded, month.cardOut, month.spent], [200000, 60000, 10000]);
+  assert.equal(compare("depositTotalOn('2027-01-06')"), 7550);
+  assert.deepEqual(json(android, "mobileDailySpendingSeries('2027-01-06',7).map(point=>point.spent)"), [0, 0, 0, 7500, 0, 0, 0]);
+  const primary = json(android, `(() => {
+    const cutoff = {...data,dailyBalances:data.dailyBalances.filter(row=>row.date<='2027-01-02'),
+      transfers:data.transfers.filter(row=>row.date<='2027-01-02'),
+      depositEntries:data.depositEntries.filter(row=>row.date<='2027-01-02')};
+    const interval = monthlySpendingDisplay('2027-01',cutoff).interval;
+    return [monthlyDepositFlow('2027-01',cutoff).outgoing, interval.funded, interval.spent];
+  })()`);
+  assert.deepEqual(primary, [2000, 200000, 0]);
+
+  const metrics = json(android, "mobileSpendingMetrics('2027-01',mobileDailySpendingSeries('2027-01-06',6))");
+  const forecast = json(desktop, "spendingForecast('2027-01',dailySpendingSeries('2027-01-06',6))");
+  assert.deepEqual([metrics.days, metrics.average, metrics.projected], [6, 1250, 38750]);
+  assert.deepEqual([metrics.days, metrics.projected], [forecast.days, forecast.projected]);
+  const allowance = json(android, "mobileDailySpendingSeries('2027-01-06',1)[0].allowance");
+  assert.equal(allowance, (categories.length * 6200 - 7500) / 25);
+  assert.equal(allowance, json(desktop, "dailySpendingSeries('2027-01-06',1)[0].allowance"));
+  android.ctx.preVoid = beforeVoid;
+  assert.equal(json(android, "monthlyDepositFlow('2027-01',validateLedger(preVoid)).outgoing"), 3050);
+  assert.equal(json(android, "monthlySpendingDisplay('2027-01',validateLedger(preVoid)).interval.funded"), 270000);
+  assert.deepEqual(json(android, 'data'), ledger, 'calculations must preserve account balances, settings and all journal entries');
+
+  assert.deepEqual(json(android, `(() => {
+    const legacy = structuredClone(data);
+    delete legacy.deposits[1].dailySpendingCard;
+    const inferred = dailySpendingCard(legacy)?.id;
+    legacy.deposits[1].dailySpendingCard = false;
+    const disabled = dailySpendingCard(legacy)?.id ?? null;
+    legacy.deposits[2].dailySpendingCard = true;
+    const override = dailySpendingCard(legacy)?.id;
+    legacy.deposits[1].dailySpendingCard = true;
+    return [inferred,disabled,override,dailySpendingCard(legacy)];
+  })()`), ['abc', null, 'saving', null]);
+  console.log('PASS Windows 3.2.12 parity: card transfers, zero spend, reversal, year boundary, inclusion history, voids, allowance and forecast');
 }
 
 async function main() {
@@ -386,9 +488,10 @@ async function main() {
   testCategories(android, desktop);
   testDailySpendingParity(android, desktop);
   await testFormat5(android, desktop);
+  testAccountTransferParity(android, desktop);
 }
 
-module.exports = { readDesktopSource, fixture, initialize, spendingChartLedger };
+module.exports = { readDesktopSource, fixture, initialize, spendingChartLedger, accountTransferFixture };
 if (require.main === module) {
   main().catch(error => {
     console.error(error);

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../.android-release-work/windows-source-323/yuliang-source-v3.2.3-public/build'));
-const version = '5.0.0';
+const version = '5.0.1';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -194,13 +194,22 @@ app = replace(app, "balance?spendingDailyBalanceBody(m):spendingAnalysisBody(vie
 app = replace(app, "['categories','balance'].includes(tab)", "['categories','daily','balance'].includes(tab)");
 
 app = replace(app, '  return events;\n}\n\nfunction consumptionEventTotals',
-  "  if(!pocket)events.push(...claimEvents(ledger,m));\n  return events;\n}\n\nfunction consumptionEventTotals");
+  "  if(!pocket)events.push(...claimEvents(ledger,m),...dailyCardTransfers(ledger,m));\n  return events;\n}\n\nfunction consumptionEventTotals");
 app = replace(app, '  const totals={income:0,transferIn:0,transferOut:0};',
-  '  const totals={income:0,transferIn:0,transferOut:0,advance:0,refunded:0,selfPaid:0};');
+  '  const totals={income:0,transferIn:0,transferOut:0,advance:0,refunded:0,selfPaid:0,cardOut:0};');
+app = replace(app, '    if(entry.date>=from&&entry.date<=through)totals[entry.kind]+=entry.amount;',
+  `    if(entry.date<from||entry.date>through)continue;
+    totals[entry.kind]+=entry.amount;
+    if(entry.cardTransfer&&entry.kind==='transferOut')totals.cardOut+=entry.amount;`);
 app = replace(app, "  const spent=startBalance+funded-normalizedBalance-(scope==='pocket'?outgoing:0);\n  return {startDate,date:snapshot.date,funded,outgoing,balance,spent};",
-  `  const {advance,refunded,selfPaid}=totals;
-  const spent=startBalance+funded-normalizedBalance-advance+refunded+selfPaid-(scope==='pocket'?outgoing:0);
-  return {startDate,date:snapshot.date,funded,outgoing,balance,spent,advance,refunded,selfPaid};`);
+  `  const {advance,refunded,selfPaid,cardOut}=totals;
+  const spent=startBalance+funded-normalizedBalance-advance+refunded+selfPaid-(scope==='pocket'?outgoing:cardOut);
+  return {startDate,date:snapshot.date,funded,outgoing,balance,spent,advance,refunded,selfPaid,cardOut};`);
+app = replace(app, "  if(entry.kind==='transferIn')return '荷包转回';",
+  "  if(entry.kind==='transferIn')return entry.cardTransfer?entry.source:'荷包转回';");
+const oldMonthlyDepositFlow = /function monthlyDepositFlow\(m=selectedMonth\(\),ledger=data\)\{[\s\S]*?(?=function depositWorkspace\()/;
+assert(oldMonthlyDepositFlow.test(app), 'Missing monthly deposit flow integration.');
+app = app.replace(oldMonthlyDepositFlow, () => read(path.join(root, 'transfer-accounting.js')).trimEnd() + '\n\n');
 app = replace(app, '  validateFinanceExtensions(d);validateConsumptionLedger(d);',
   '  validateSpecialExpenses(d);validateClaims(d);validateFinanceExtensions(d);validateConsumptionLedger(d);');
 app = replace(app, '  const {channels,values,totals,total}=spendingTableData(summaries);',

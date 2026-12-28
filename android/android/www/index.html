@@ -26,7 +26,7 @@ function finishChartPointer(event, hide) {
     if (chart.isConnected) hide();
   }, 900));
 }
-const APP_VERSION="5.0.0";
+const APP_VERSION="5.0.1";
 function settingsWorkspace(){
   const backups=[
     [BEFORE_UPDATE,'2.5','exportBeforeUpdate'],
@@ -1505,6 +1505,7 @@ function openSpendingCalculation() {
     ['月初余额', fmt(stats.openingTotal)], ['期间拨入', fmt(interval.funded)],
     ['期末或实录余额', fmt(interval.balance)],
   ];
+  if (interval.cardOut) values.push(['减 · 日常消费卡转出', fmt(interval.cardOut)]);
   if (interval.advance) values.push(['减 · 垫付', fmt(interval.advance)]);
   if (interval.refunded) values.push(['加 · 报销到账', fmt(interval.refunded)]);
   if (interval.selfPaid) values.push(['加 · 确认自付', fmt(interval.selfPaid)]);
@@ -1886,11 +1887,17 @@ function setDailyBalanceRange(range){
 
 let mobileSpendingDate = '';
 
-function mobileDailySpendingSeries(through, range, ledger = data) {
+function mobileSpendingReference(month, ledger) {
   const history = ledger.referenceHistory || {};
-  const referenceMonths = Object.keys(history).sort();
+  const referenceMonth = Object.keys(history).sort().findLast(key => key <= month);
+  const refs = referenceMonth ? history[referenceMonth] : ledger.monthlySpendingReferences || {};
   const categories = [...new Set([...Object.keys(expenseCategories), 'transfer'])];
-  let stats, events, dailyReference;
+  const values = categories.map(category => refs[category]);
+  return values.every(Number.isSafeInteger) ? values.reduce((total, amount) => total + amount, 0) : null;
+}
+
+function mobileDailySpendingSeries(through, range, ledger = data) {
+  let stats, events, budget, days;
   function closing(date) {
     const checkpoint = [stats.record.end, stats.record.mid].find(row => row?.date === date);
     return consumptionBalanceTotal(checkpoint?.balances, 'daily') ?? dailyBalanceFor(date, ledger)?.amountCents ?? null;
@@ -1901,11 +1908,8 @@ function mobileDailySpendingSeries(through, range, ledger = data) {
     if (stats?.month !== month) {
       stats = consumptionMonthStats(month, ledger, 'daily');
       events = consumptionEvents(month, ledger, 'daily');
-      const referenceMonth = referenceMonths.findLast(key => key <= month);
-      const refs = referenceMonth ? history[referenceMonth] : ledger.monthlySpendingReferences || {};
-      const values = categories.map(category => refs[category]);
-      dailyReference = values.every(Number.isSafeInteger)
-        ? values.reduce((total, amount) => total + amount, 0) / Number(monthEnd(month).slice(-2)) : null;
+      budget = mobileSpendingReference(month, ledger);
+      days = Number(monthEnd(month).slice(-2));
     }
     const opening = date.endsWith('-01') ? stats.openingTotal : closing(shiftDay(date, -1));
     const end = closing(date);
@@ -1913,8 +1917,38 @@ function mobileDailySpendingSeries(through, range, ledger = data) {
       { date, balances: { total: end / 100 } }, 0, 0);
     const spent = interval ? interval.spent - specialSum(date, date, ledger) : null;
     const review = duplicateClaimReceipts(ledger, date, date).length > 0 || (spent !== null && spent < 0);
-    return { date, opening, end, dailyReference, spent: review ? null : spent, review };
+    const dailyReference = budget === null ? null : budget / days;
+    const daysLeft = days - Number(date.slice(-2));
+    let allowance = null;
+    if (daysLeft && budget !== null && end !== null && stats.openingTotal !== null && !review) {
+      const firstDay = month + '-01';
+      const cumulative = [stats.full, stats.first, stats.latest].find(item => item?.date === date && item.startDate === firstDay)
+        ?? consumptionInterval('daily', events, firstDay, stats.openingTotal, { date, balances: { total: end / 100 } }, 0, 0);
+      if (cumulative?.spent >= 0 && !duplicateClaimReceipts(ledger, firstDay, date).length) {
+        allowance = (budget - cumulative.spent + specialSum(firstDay, date, ledger)) / daysLeft;
+      }
+    }
+    return { date, opening, end, dailyReference, allowance, spent: review ? null : spent, review };
   });
+}
+
+function mobileSpendingMetrics(month, points, ledger = data) {
+  const values = points.flatMap(point => point.spent === null ? [] : [point.spent]);
+  const days = values.length;
+  const average = days ? Math.round(values.reduce((total, amount) => total + amount, 0) / days) : null;
+  const peak = days ? Math.max(...values) : null;
+  const monthly = monthlySpendingDisplay(month, ledger);
+  const { interval } = monthly;
+  const firstDay = month + '-01';
+  let projected = null;
+  if (interval && !duplicateClaimReceipts(ledger, firstDay, interval.date).length) {
+    const routine = interval.spent - specialSum(firstDay, interval.date, ledger);
+    if (routine >= 0) {
+      const monthDays = Number(monthEnd(month).slice(-2)), elapsed = Number(interval.date.slice(-2));
+      projected = Math.round(routine * monthDays / elapsed);
+    }
+  }
+  return { days, average, peak, monthly, projected };
 }
 
 function mobileSpendingDayLabel(point) {
@@ -2471,7 +2505,7 @@ function compactFundingEntries(stats){
 }
 
 function compactFundingSource(entry){
-  if(entry.kind==='transferIn')return '荷包转回';
+  if(entry.kind==='transferIn')return entry.cardTransfer?entry.source:'荷包转回';
   const source=entry.source||'已收收入分配';
   if(!source.endsWith('低保'))return source;
   const months=entry.attributionMonths?.length?entry.attributionMonths:[entry.date.slice(0,7)];
@@ -3595,14 +3629,16 @@ function consumptionEvents(m,ledger,scope){
       events.push({date:transfer.date,amount:cents(transfer.amount),kind:transfer.to===scope?'transferIn':'transferOut',note:transfer.note});
     }
   }
-  if(!pocket)events.push(...claimEvents(ledger,m));
+  if(!pocket)events.push(...claimEvents(ledger,m),...dailyCardTransfers(ledger,m));
   return events;
 }
 
 function consumptionEventTotals(events,from,through){
-  const totals={income:0,transferIn:0,transferOut:0,advance:0,refunded:0,selfPaid:0};
+  const totals={income:0,transferIn:0,transferOut:0,advance:0,refunded:0,selfPaid:0,cardOut:0};
   for(const entry of events){
-    if(entry.date>=from&&entry.date<=through)totals[entry.kind]+=entry.amount;
+    if(entry.date<from||entry.date>through)continue;
+    totals[entry.kind]+=entry.amount;
+    if(entry.cardTransfer&&entry.kind==='transferOut')totals.cardOut+=entry.amount;
   }
   return totals;
 }
@@ -3620,9 +3656,9 @@ function consumptionInterval(scope,events,startDate,startBalance,snapshot,manual
   const totals=consumptionEventTotals(events,startDate,snapshot.date);
   const funded=totals.income+totals.transferIn+extraIn,outgoing=manualOutgoing+totals.transferOut;
   const normalizedBalance=balance-(scope==='pocket'?snapshot.balances.accountTransferNet||0:0);
-  const {advance,refunded,selfPaid}=totals;
-  const spent=startBalance+funded-normalizedBalance-advance+refunded+selfPaid-(scope==='pocket'?outgoing:0);
-  return {startDate,date:snapshot.date,funded,outgoing,balance,spent,advance,refunded,selfPaid};
+  const {advance,refunded,selfPaid,cardOut}=totals;
+  const spent=startBalance+funded-normalizedBalance-advance+refunded+selfPaid-(scope==='pocket'?outgoing:cardOut);
+  return {startDate,date:snapshot.date,funded,outgoing,balance,spent,advance,refunded,selfPaid,cardOut};
 }
 
 function consumptionMonthStats(m,ledger=data,scope='daily'){
@@ -5394,14 +5430,60 @@ function showDepositChartPoint(index){
 }
 function hideDepositChartPoint(){const focus=document.getElementById('depositChartFocus'),tooltip=document.getElementById('depositChartTooltip');if(focus)focus.setAttribute('visibility','hidden');if(tooltip)tooltip.hidden=true;}
 
-function monthlyDepositFlow(m=selectedMonth(),ledger=data){
- let incoming=0,outgoing=0;
- for(const entry of ledger.depositEntries||[]){
-  if(entry.voided||entry.kind==='transfer'||!entry.date.startsWith(m))continue;
-  if(entry.direction===1)incoming+=cents(entry.amount);
-  else if(entry.direction===-1)outgoing+=cents(entry.amount);
- }
- return {incoming:incoming/100,outgoing:outgoing/100,net:(incoming-outgoing)/100};
+function dailySpendingCard(ledger) {
+  const accounts = ledger.deposits || [];
+  const explicit = accounts.filter(account => account.dailySpendingCard === true);
+  if (explicit.length) return explicit.length === 1 ? explicit[0] : null;
+  const legacy = accounts.filter(account =>
+    /^(?:中国农业银行|农业银行|农行|ABC\b)/i.test(account.name.trim()) &&
+    !account.customPurpose && !isRepaymentOnlyAccount(account));
+  return legacy.length === 1 && legacy[0].dailySpendingCard !== false ? legacy[0] : null;
+}
+
+function dailyCardTransfers(ledger, month) {
+  const card = dailySpendingCard(ledger);
+  if (!card?.id) return [];
+  const accounts = new Map(ledger.deposits.map(account => [account.id, account.name]));
+  const events = [];
+  // Each original transfer contributes once. Its account journal entries are mirrors.
+  for (const transfer of ledger.transfers || []) {
+    if (transfer.voided || transfer.date.slice(0, 7) !== month) continue;
+    const incoming = transfer.toAccountId === card.id;
+    if (!incoming && transfer.fromAccountId !== card.id) continue;
+    const other = incoming ? transfer.fromAccountId : transfer.toAccountId;
+    if (other === card.id) continue;
+    const name = other === pocketAccountId ? '荷包' : accounts.get(other) || '存款账户';
+    events.push({
+      date: transfer.date,
+      kind: incoming ? 'transferIn' : 'transferOut',
+      amount: cents(transfer.amount),
+      source: incoming ? name + ' → ' + card.name : card.name + ' → ' + name,
+      note: transfer.purpose,
+      cardTransfer: true,
+    });
+  }
+  return events;
+}
+
+function monthlyDepositFlow(month = selectedMonth(), ledger = data) {
+  const accounts = new Map((ledger.deposits || []).map(account => [account.id, account]));
+  const included = (id, date) => accounts.has(id) && accountIncluded(accounts.get(id), date);
+  let incoming = 0, outgoing = 0;
+  for (const transfer of ledger.transfers || []) {
+    if (transfer.voided || transfer.date.slice(0, 7) !== month) continue;
+    const from = included(transfer.fromAccountId, transfer.date);
+    const to = included(transfer.toAccountId, transfer.date);
+    if (from === to) continue;
+    if (to) incoming += cents(transfer.amount);
+    else outgoing += cents(transfer.amount);
+  }
+  for (const entry of ledger.depositEntries || []) {
+    if (entry.voided || entry.kind === 'transfer' || entry.date.slice(0, 7) !== month ||
+        !included(entry.accountId, entry.date)) continue;
+    if (entry.direction === 1) incoming += cents(entry.amount);
+    else if (entry.direction === -1) outgoing += cents(entry.amount);
+  }
+  return { incoming: incoming / 100, outgoing: outgoing / 100, net: (incoming - outgoing) / 100 };
 }
 
 function depositWorkspace(){

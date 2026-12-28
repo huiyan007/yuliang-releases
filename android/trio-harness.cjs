@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),{chromium}=require('playwright');
-const dest=path.resolve(__dirname,'../../三栏交付/v5.0.0');fs.mkdirSync(dest,{recursive:true});
+const dest=path.resolve(__dirname,'../../三栏交付/v5.0.1');fs.mkdirSync(dest,{recursive:true});
 const url=require('url').pathToFileURL(path.resolve(__dirname,'android/www/index.html')).href;
 async function test(fn,widths=[360]){
  const b=await chromium.launch({channel:'chrome'});

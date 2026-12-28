@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
-const { spendingChartLedger } = require('./test-v299-finance.cjs');
+const { accountTransferFixture } = require('./test-v299-finance.cjs');
 
 async function verifyDailyBalance() {
   const browser = await chromium.launch({ channel: process.env.YULIANG_BROWSER || 'chrome' });
@@ -32,7 +32,30 @@ async function verifyDailyBalance() {
     assert.equal(await tab.evaluate(()=>(data.consumptionMonths||[]).length),0);
     await tab.close();
     await verifyCheckpointSeparation(browser,url);await verifyMonthlyEstimate(browser,url);
+    await verifyCardTransfer(browser,url);
   }finally{await browser.close()}
+}
+async function verifyCardTransfer(browser, url) {
+  const tab = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Shanghai' });
+  await tab.clock.setFixedTime(new Date('2027-01-02T20:00:00+08:00'));
+  await tab.goto(url);
+  const keys = await tab.evaluate(() => [...new Set([...Object.keys(expenseCategories), 'transfer'])]);
+  const ledger = accountTransferFixture(keys);
+  for (const key of ['dailyBalances','transfers','depositEntries','specialExpenses']) {
+    ledger[key] = ledger[key].filter(row => row.date <= '2027-01-02');
+  }
+  assert(await tab.evaluate(payload => {
+    for (const transfer of payload.transfers) rebuildTransferEntries(payload, transfer);
+    return commitFinance(payload);
+  }, ledger));
+  const before = await tab.evaluate(() => localStorage.getItem(KEY));
+  assert.deepEqual(await tab.locator('.lead .pair b').allTextContents(), ['0.00','0.00']);
+  await tab.locator('.lead [data-go="day:2027-01-02"]').click();
+  assert.equal(await tab.locator('.hero strong').innerText(), '0.00');
+  assert.match(await tab.getByText('转入',{exact:true}).locator('..').innerText(), /2,000\.00/);
+  assert.equal(await tab.evaluate(() => localStorage.getItem(KEY)), before);
+  await tab.close();
+  console.log('PASS three-tab UI shows zero spending after the ¥2,000 transfer and explains the incoming amount');
 }
 async function verifyCheckpointSeparation(browser, url) {
   const tab = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Shanghai' });

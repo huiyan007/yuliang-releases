@@ -128,6 +128,7 @@ function openSpendingCalculation() {
     ['月初余额', fmt(stats.openingTotal)], ['期间拨入', fmt(interval.funded)],
     ['期末或实录余额', fmt(interval.balance)],
   ];
+  if (interval.cardOut) values.push(['减 · 日常消费卡转出', fmt(interval.cardOut)]);
   if (interval.advance) values.push(['减 · 垫付', fmt(interval.advance)]);
   if (interval.refunded) values.push(['加 · 报销到账', fmt(interval.refunded)]);
   if (interval.selfPaid) values.push(['加 · 确认自付', fmt(interval.selfPaid)]);

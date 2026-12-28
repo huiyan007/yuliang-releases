@@ -1,10 +1,16 @@
 let mobileSpendingDate = '';
 
-function mobileDailySpendingSeries(through, range, ledger = data) {
+function mobileSpendingReference(month, ledger) {
   const history = ledger.referenceHistory || {};
-  const referenceMonths = Object.keys(history).sort();
+  const referenceMonth = Object.keys(history).sort().findLast(key => key <= month);
+  const refs = referenceMonth ? history[referenceMonth] : ledger.monthlySpendingReferences || {};
   const categories = [...new Set([...Object.keys(expenseCategories), 'transfer'])];
-  let stats, events, dailyReference;
+  const values = categories.map(category => refs[category]);
+  return values.every(Number.isSafeInteger) ? values.reduce((total, amount) => total + amount, 0) : null;
+}
+
+function mobileDailySpendingSeries(through, range, ledger = data) {
+  let stats, events, budget, days;
   function closing(date) {
     const checkpoint = [stats.record.end, stats.record.mid].find(row => row?.date === date);
     return consumptionBalanceTotal(checkpoint?.balances, 'daily') ?? dailyBalanceFor(date, ledger)?.amountCents ?? null;
@@ -15,11 +21,8 @@ function mobileDailySpendingSeries(through, range, ledger = data) {
     if (stats?.month !== month) {
       stats = consumptionMonthStats(month, ledger, 'daily');
       events = consumptionEvents(month, ledger, 'daily');
-      const referenceMonth = referenceMonths.findLast(key => key <= month);
-      const refs = referenceMonth ? history[referenceMonth] : ledger.monthlySpendingReferences || {};
-      const values = categories.map(category => refs[category]);
-      dailyReference = values.every(Number.isSafeInteger)
-        ? values.reduce((total, amount) => total + amount, 0) / Number(monthEnd(month).slice(-2)) : null;
+      budget = mobileSpendingReference(month, ledger);
+      days = Number(monthEnd(month).slice(-2));
     }
     const opening = date.endsWith('-01') ? stats.openingTotal : closing(shiftDay(date, -1));
     const end = closing(date);
@@ -27,8 +30,38 @@ function mobileDailySpendingSeries(through, range, ledger = data) {
       { date, balances: { total: end / 100 } }, 0, 0);
     const spent = interval ? interval.spent - specialSum(date, date, ledger) : null;
     const review = duplicateClaimReceipts(ledger, date, date).length > 0 || (spent !== null && spent < 0);
-    return { date, opening, end, dailyReference, spent: review ? null : spent, review };
+    const dailyReference = budget === null ? null : budget / days;
+    const daysLeft = days - Number(date.slice(-2));
+    let allowance = null;
+    if (daysLeft && budget !== null && end !== null && stats.openingTotal !== null && !review) {
+      const firstDay = month + '-01';
+      const cumulative = [stats.full, stats.first, stats.latest].find(item => item?.date === date && item.startDate === firstDay)
+        ?? consumptionInterval('daily', events, firstDay, stats.openingTotal, { date, balances: { total: end / 100 } }, 0, 0);
+      if (cumulative?.spent >= 0 && !duplicateClaimReceipts(ledger, firstDay, date).length) {
+        allowance = (budget - cumulative.spent + specialSum(firstDay, date, ledger)) / daysLeft;
+      }
+    }
+    return { date, opening, end, dailyReference, allowance, spent: review ? null : spent, review };
   });
+}
+
+function mobileSpendingMetrics(month, points, ledger = data) {
+  const values = points.flatMap(point => point.spent === null ? [] : [point.spent]);
+  const days = values.length;
+  const average = days ? Math.round(values.reduce((total, amount) => total + amount, 0) / days) : null;
+  const peak = days ? Math.max(...values) : null;
+  const monthly = monthlySpendingDisplay(month, ledger);
+  const { interval } = monthly;
+  const firstDay = month + '-01';
+  let projected = null;
+  if (interval && !duplicateClaimReceipts(ledger, firstDay, interval.date).length) {
+    const routine = interval.spent - specialSum(firstDay, interval.date, ledger);
+    if (routine >= 0) {
+      const monthDays = Number(monthEnd(month).slice(-2)), elapsed = Number(interval.date.slice(-2));
+      projected = Math.round(routine * monthDays / elapsed);
+    }
+  }
+  return { days, average, peak, monthly, projected };
 }
 
 function mobileSpendingDayLabel(point) {

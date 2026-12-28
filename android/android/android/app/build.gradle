@@ -15,8 +15,8 @@ android {
         applicationId 'cn.yuliang.finance.test'
         minSdk 26
         targetSdk 36
-        versionCode 50000
-        versionName '5.0.0'
+        versionCode 50001
+        versionName '5.0.1'
     }
     sourceSets.main.assets.srcDir(webAssets)
 }
