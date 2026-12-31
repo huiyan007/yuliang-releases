@@ -135,21 +135,134 @@ function statsPage(){
  return header('统计')+hero((period===current()?'本月':'当月')+'已花（元）'+summaryView.tag,summaryView.amount,summaryView.note)+
  row('日均 · '+metrics.days+' 天',amt(metrics.average))+
  row('单日最高',amt(metrics.peak))+
+ '<div class="spending-shortcuts">'+
+ btn('special-expenses','<span>特殊支出</span><b>'+amt(specialSum(period+'-01',monthEnd(period)))+'</b>')+
+ btn('refunds','<span>消费退款</span><b>'+amt(refundsReceived(period))+'</b>')+'</div>'+
  '<section>'+toggle('metric',[['spent','每日花费'],['end','余额走势']],metric)+toggle('range',[[7,'近 7 天'],[30,'近 30 天'],[0,'本月']],range)+
  '<small>'+points[0].date+' 至 '+points.at(-1).date+'</small>'+chart(points,metric)+'</section>'+
+ '<section class="spending-review">'+spendingReview(all,metrics)+'</section>'+
  box(metric==='spent'?'每日花费':'日常余额','<small>日常花费不含特殊支出</small>'+points.reverse().map(p=>item('day:'+p.date,p.date,metric==='spent'?label(p):amt(p.end))).join(''));
 }
+function spendingReview(points,metrics){
+ const observed=points.find(p=>p.date===metrics.monthly.interval?.date);
+ const budget=mobileSpendingReference(period,data),categories=routineBreakdown(
+  (data.spendingSummaries||[]).filter(summary=>summary.month===period));
+ const year=period.slice(0,4),actual=consumptionYearStats(year).spent;
+ const body=row('日常消费',metrics.routine!==null&&metrics.routine<0?'待核对':amt(metrics.routine))+
+  row(metrics.monthly.caption.includes('结算')?'日常结算':'预计日常消费',amt(metrics.projected))+
+  (budget===null?'':row('每月参考',amt(budget))+row('剩余日均',amt(observed?.allowance)))+
+  (actual===null?'':row(year+' 年已结算消费',amt(actual)));
+ const breakdown=categories.total===null?'':more('分类花费',categories.categories
+  .filter(category=>category.amount!==null).map(category=>row(safe(category.label),amt(category.amount))).join(''));
+ return more('消费统计详情',body+breakdown);
+}
+
+let refundAll=false,refundListSnapshot='';
+function refundsReceived(month){
+ return (data.purchaseRefunds||[]).reduce((sum,record)=>sum+(record.received.startsWith(month)?record.amount:0),0);
+}
+function refundsPage(){
+ refundListSnapshot=JSON.stringify(data);
+ const records=(data.purchaseRefunds||[]).map((record,index)=>({record,index}))
+  .filter(({record})=>refundAll||record.date.startsWith(period)||record.received.startsWith(period))
+  .sort((a,b)=>b.record.received.localeCompare(a.record.received));
+ const cards=records.map(({record,index})=>'<article class="refund-entry">'+
+  row(safe(expenseCategories[record.category].label)+' · '+safe(spendingChannels[record.channel].label),amt(record.amount),
+   '<span class="refund-date">原消费 '+record.date+'</span><span class="refund-date">到账 '+record.received+'</span>')+
+  (record.after?'<small>实录后到账 · 次日计入</small>':'')+
+  (record.note?'<p>'+safe(record.note)+'</p>':'')+
+  '<div class="refund-actions">'+btn('refund-edit:'+index,'编辑')+btn('refund-delete:'+index,'删除','refund-delete')+'</div></article>').join('');
+ return header('消费退款')+'<section class="refund-list">'+row('当月到账',amt(refundsReceived(period)))+
+  '<div class="switch" role="group" aria-label="退款记录范围">'+
+  `<button type="button" data-go="refund-scope:month" class="${refundAll?'':'on'}" aria-pressed="${!refundAll}">本月</button>
+   <button type="button" data-go="refund-scope:all" class="${refundAll?'on':''}" aria-pressed="${refundAll}">全部记录</button></div>`+
+  btn('refund-new','登记退款','primary')+(cards||'<p>暂无退款记录</p>')+'</section>';
+}
+function specialExpensesPage(){
+ const entries=(data.specialExpenses||[]).filter(record=>record.date.startsWith(period))
+  .sort((a,b)=>b.date.localeCompare(a.date));
+ return header('特殊支出')+'<section>'+row('当月合计',amt(specialSum(period+'-01',monthEnd(period))))+
+  (entries.map(record=>row(safe(record.event),amt(record.amount),record.date+' · '+safe(expenseCategories[record.category].label)+
+   (record.note?' · '+safe(record.note):''))).join('')||'<p>暂无特殊支出</p>')+'</section>';
+}
+function openRefundEditor(index){
+ if(storageLoadFailed||modal.open||syncBusy)return;
+ if(window.maskAmounts){
+  if(!confirm('录入需要显示金额，是否关闭隐私模式？'))return;
+  window.togglePrivacy();
+ }
+ const snapshot=JSON.stringify(data),record=data.purchaseRefunds?.[index];
+ const todayDate=today(),original=period===current()?todayDate:monthEnd(period);
+ const options=(choices,selected)=>Object.entries(choices).map(([key,{label}])=>
+  `<option value="${esc(key)}" ${key===selected?'selected':''}>${esc(label)}</option>`).join('');
+ modal.dataset.editor='refund';
+ formTitle.textContent=record?'编辑消费退款':'登记消费退款';
+ const submit=document.getElementById('modalSubmit');
+ submit.textContent='保存退款';submit.disabled=false;
+ fields.innerHTML=`<div class="refund-fields">
+  <div class="refund-dates"><label>原消费日期<input required name="date" type="date" max="${todayDate}" value="${record?.date||original}"></label>
+   <label>退款到账日期<input required name="received" type="date" max="${todayDate}" value="${record?.received||todayDate}"></label></div>
+  <label>退款金额（元）<input required name="amount" type="text" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" autocomplete="off" value="${record?(record.amount/100).toFixed(2):''}"></label>
+  <label>到账时间<select name="after"><option value="0">实录前或已入余额</option>
+   <option value="1" ${record?.after?'selected':''}>实录后 · 次日计入</option></select></label>
+  <div class="refund-dates"><label>原支付渠道<select name="channel">${options(spendingChannels,record?.channel)}</select></label>
+   <label>原消费分类<select name="category">${options(expenseCategories,record?.category)}</select></label></div>
+  <label>退款说明<input name="note" type="text" maxlength="120" value="${esc(record?.note||'')}"></label>
+  <label class="refund-check">原分类账单包含退款前金额<input type="checkbox" name="included" ${record?.included===false?'':'checked'}></label>
+  <p id="refund-error" role="alert"></p>
+ </div>`;
+ const error=fields.querySelector('#refund-error');
+ const draft=()=>JSON.stringify([...new FormData(form)]);
+ const initial=draft();
+ const guard=event=>{
+  if(event.type==='click'&&!event.target.closest('#cancelEntry'))return;
+  if(initial!==draft()&&!confirm('放弃未保存的退款修改？')){
+   event.preventDefault();event.stopImmediatePropagation();
+  }
+ };
+ modal.addEventListener('cancel',guard,true);
+ modal.addEventListener('click',guard,true);
+ modal.addEventListener('close',()=>{
+  modal.removeEventListener('cancel',guard,true);
+  modal.removeEventListener('click',guard,true);
+ },{once:true});
+ form.onsubmit=event=>{
+  event.preventDefault();
+  if(!modal.open||submit.disabled)return;
+  try{
+   ensureEditorFresh(snapshot);
+   const input=new FormData(form),next=structuredClone(data);
+   const item={...record,date:input.get('date'),received:input.get('received'),
+    amount:cents(readMoney(input.get('amount'),false)),after:input.get('after')==='1',
+    category:input.get('category'),channel:input.get('channel'),note:input.get('note'),included:input.has('included')};
+   next.purchaseRefunds??=[];
+   if(record)next.purchaseRefunds[index]=item;
+   else next.purchaseRefunds.push(item);
+   validateRefunds(next);
+   submit.disabled=true;
+   if(commitFinance(next))modal.close();
+   else throw Error('退款未保存，修改已保留。');
+  }catch(problem){
+   submit.disabled=false;
+   error.textContent=problem.message;error.scrollIntoView({block:'nearest'});
+  }
+ };
+ modal.showModal();fields.scrollTop=0;
+}
+
 function datePage(){
  const p=mobileDailySpendingSeries(day,1)[0],record=dailyBalanceFor(day);
  const checkpoint=consumptionRecord(day.slice(0,7),data,'daily');
  const formal=[checkpoint?.mid,checkpoint?.end].some(x=>x?.date===day&&consumptionBalanceTotal(x.balances,'daily')!==null);
  const flow=consumptionEventTotals(consumptionEvents(day.slice(0,7),data,'daily'),day,day);
- const adjustments=[['收入拨入',flow.income],['转入',flow.transferIn],['日常消费卡转出',flow.cardOut],['垫付',flow.advance],['报销到账',flow.refunded],['确认自付',flow.selfPaid]].filter(([,v])=>v).map(([k,v])=>row(k,amt(v))).join('');
+ const adjustments=[['收入拨入',flow.income],['转入',flow.transferIn],['日常消费卡转出',flow.cardOut],
+  ['垫付',flow.advance],['报销到账',flow.refunded],['确认自付',flow.selfPaid],
+  ['退款到账校正',flow.refundReceived],['原消费退款冲减',flow.refundOffset]].filter(([,v])=>v).map(([k,v])=>row(k,amt(v))).join('');
  return header(day)+hero('日常花费（元）',label(p))+box('计算依据',
  row(day.endsWith('-01')?'月初余额':'前日余额',amt(p.opening))+row(formal?'正式盘点余额':'当日余额',amt(p.end))+
  (formal&&record?row('每日实录',amt(record.amountCents)):'')+
  adjustments+row('特殊支出',amt(specialSum(day,day,data)))+
- '<p>按账本调整实际到账、划转和报销，扣除特殊支出。同日以正式盘点为准。</p>')+
+ '<p>同日以正式盘点为准。退款按原消费日冲减，到账金额用于校正余额差额。</p>')+
  (record?.channelCents?box('余额明细',dailyBalanceChannels.map(([key,name])=>row(channelIcon(key)+name,amt(record.channelCents[key]))).join('')):'')+
  btn('edit:'+day,(record?'修改':'补录')+'当日余额','primary')+
  (p.opening===null?(day.endsWith('-01')?'<p>请在电脑完善月初余额并同步</p>':btn('edit:'+shiftDay(day,-1),'补录前日余额','notice')):'');
@@ -235,7 +348,7 @@ const settings={
  backup:['备份与恢复','<button class="primary" onclick="backup()">导出完整备份</button><button onclick="restore.click()">从备份恢复</button><p>恢复会覆盖当前账本，建议先导出备份。</p>'+(historyExports?more('历史备份',historyExports):'')],
  reminder:['每日余额提醒','<div id="balanceReminderSettings" hidden></div>'+(window.AndroidBalanceReminder?'':'请在 Android 应用内设置提醒时间。')],
  updates:['检查更新',updatePanel()],
- notes:['更新日志','<h3>v5.0.0</h3><p>首页录余额，统计按日查询，我的集中管理同步与偏好。收入、存款、还款仅供查询。</p><h3>v3.3.27</h3><p>支持每日花费与跨月补录。</p>'],
+ notes:['更新日志','<h3>v5.0.3</h3><p>统计页支持登记、编辑和删除消费退款，按原消费日冲减，兼容 Windows v3.2.14。</p><h3>v5.0.2</h3><p>存款、还款和余额录入支持本地品牌图标。</p><h3>v5.0.0</h3><p>首页录余额，统计按日查询，我的集中管理同步与偏好。</p>'],
  about:['关于余量','<h2>余量</h2><p>Android v'+APP_VERSION+'</p><p>手机记录日常余额，电脑管理完整账本。</p><small>微信、支付宝图标来自 Simple Icons。银行及还款品牌图标沿用 Windows 版的本地资源。</small>']
 };
 function drawNav(){
@@ -268,7 +381,9 @@ render=function(){
   content.innerHTML='<header>'+btn('back',icon(4),'back','返回')+'<h2>'+name+'</h2></header><section>'+body+'</section>';
   if(detail==='connection')loadSyncConfig();
   if(detail==='updates')renderUpdateStatus();
- }else content.innerHTML=detail==='day'?datePage():detail?finance(Number(detail)): [home,statsPage,mine][tab]();
+ }else if(detail==='refunds')content.innerHTML=refundsPage();
+ else if(detail==='special-expenses')content.innerHTML=specialExpensesPage();
+ else content.innerHTML=detail==='day'?datePage():detail?finance(Number(detail)): [home,statsPage,mine][tab]();
  fit();
  document.querySelectorAll('.plot').forEach(el=>el.scrollLeft=el.scrollWidth);
  window.refreshBalanceReminder?.();
@@ -283,7 +398,7 @@ function back(){
  return false;
 }
 window.mobileBack=back;
-modal.addEventListener('close',()=>{if(!modal.open){fields.replaceChildren();document.getElementById('dailyBalanceTotal').textContent='';form.onsubmit=null}});
+modal.addEventListener('close',()=>{if(!modal.open){delete modal.dataset.editor;fields.replaceChildren();document.getElementById('dailyBalanceTotal').textContent='';form.onsubmit=null}});
 modal.onclick=e=>{if(e.target===modal)back()};
 document.addEventListener('click',e=>{
  const target=e.target.closest('[data-go]');if(!target)return;
@@ -294,6 +409,25 @@ document.addEventListener('click',e=>{
  if(key==='back'){content.querySelectorAll('details').forEach(el=>el.open=false);return back()}
  if(key==='sync'&&window.syncReady)return syncNow();
  if(key==='edit'&&validDate(arg)&&arg<=today())return openDailyBalanceLog(arg);
+ if(detail==='refunds'){
+  if(key==='refund-scope'){
+   refundAll=arg==='all';render();return;
+  }
+  if(key==='refund-new'||key==='refund-edit'||key==='refund-delete'){
+   try{
+    ensureEditorFresh(refundListSnapshot);
+    if(key==='refund-new')return openRefundEditor();
+    const index=Number(arg);
+    if(!Number.isInteger(index)||!data.purchaseRefunds?.[index])return;
+    if(key==='refund-edit')return openRefundEditor(index);
+    if(syncBusy||!confirm('删除这笔退款并恢复原消费统计？'))return;
+    const next=structuredClone(data);
+    next.purchaseRefunds.splice(index,1);
+    commitFinance(next);
+   }catch(problem){alert(problem.message);render()}
+   return;
+  }
+ }
  if(key==='range'||key==='metric'){
   const before=document.querySelector('.plot')?.scrollLeft;
   if(key==='range'&&['0','7','30'].includes(arg))range=+arg;
@@ -308,6 +442,7 @@ document.addEventListener('click',e=>{
   offset=scrollY;
   if(key==='view'&&['0','1','2'].includes(arg)){detail=arg;period=current()}
   else if(key==='day'&&validDate(arg)&&arg<=today()){detail='day';day=arg}
+  else if(tab===1&&(key==='refunds'||key==='special-expenses')){detail=key;refundAll=false}
   else if(Object.hasOwn(settings,key)||key==='sync')detail=key==='sync'?'connection':key;
   else return;
  }

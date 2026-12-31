@@ -121,10 +121,15 @@ function json(runtime, expression) {
   return JSON.parse(runtime.run(`JSON.stringify(${expression})`));
 }
 
+function comparableConsumption(value) {
+  return JSON.parse(JSON.stringify(value, (key, amount) =>
+    (key === 'refundReceived' || key === 'refundOffset') && amount === 0 ? undefined : amount));
+}
+
 function compareFinancialResults(android, desktop) {
   const read = expression => {
     const mobile = json(android, expression);
-    assert.deepEqual(mobile, json(desktop, expression), 'desktop parity: ' + expression);
+    assert.deepEqual(comparableConsumption(mobile), json(desktop, expression), 'desktop parity: ' + expression);
     return mobile;
   };
   const daily = read("consumptionMonthStats('2026-11',data,'daily')");
@@ -435,7 +440,7 @@ function testAccountTransferParity(android, desktop) {
 
   const compare = expression => {
     const actual = json(android, expression);
-    assert.deepEqual(actual, json(desktop, expression), expression);
+    assert.deepEqual(comparableConsumption(actual), json(desktop, expression), expression);
     return actual;
   };
   assert.deepEqual(compare("monthlyDepositFlow('2026-12')"), { incoming: 0, outgoing: 400, net: -400 });

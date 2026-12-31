@@ -26,7 +26,7 @@ function finishChartPointer(event, hide) {
     if (chart.isConnected) hide();
   }, 900));
 }
-const APP_VERSION="5.0.2";
+const APP_VERSION="5.0.3";
 function settingsWorkspace(){
   const backups=[
     [BEFORE_UPDATE,'2.5','exportBeforeUpdate'],
@@ -1375,6 +1375,34 @@ function spendingCalculationHeading(label,nameKey){
     '<span data-display-name="'+nameKey+'">'+label+'</span>'+uiIcon('barChart')+'</button>';
 }
 
+function validateRefunds(ledger) {
+  const list = ledger.purchaseRefunds;
+  if (list === undefined) return;
+  if (!Array.isArray(list)) throw Error('退款记录格式错误');
+  for (const record of list) {
+    if (!record || !validDate(record.date) || !validDate(record.received) || record.received < record.date ||
+        !Number.isSafeInteger(record.amount) || record.amount <= 0 || record.amount > consumptionMoneyLimit * 100 ||
+        typeof record.after !== 'boolean' || typeof record.included !== 'boolean' || typeof record.note !== 'string' ||
+        !Object.hasOwn(expenseCategories, record.category) || !Object.hasOwn(spendingChannels, record.channel)) {
+      throw Error('请核对退款金额和分类，到账日不能早于原消费日。');
+    }
+  }
+}
+
+function refundEvents(ledger, month) {
+  const events = [];
+  for (const record of ledger.purchaseRefunds || []) {
+    const effective = record.after ? shiftDay(record.received, 1) : record.received;
+    if (record.date.startsWith(month)) {
+      events.push({ date: record.date, kind: 'refundOffset', amount: record.amount });
+    }
+    if (effective.startsWith(month)) {
+      events.push({ date: effective, kind: 'refundReceived', amount: record.amount });
+    }
+  }
+  return events;
+}
+
 function validateSpecialExpenses(ledger) {
   const items = ledger.specialExpenses;
   if (items === undefined) return;
@@ -1429,11 +1457,12 @@ function specialSum(from, through, ledger = data) {
 }
 
 function personalSpendingTable(summaries, ledger) {
-  if (!ledger.reimbursements?.length) return spendingTableData(summaries);
+  const deductions = [...(ledger.reimbursements || []), ...(ledger.purchaseRefunds || []).map(record => ({ ...record, payments: [] }))];
+  if (!deductions.length) return spendingTableData(summaries);
   const adjusted = summaries.map(summary => {
     const items = summary.items.map(row => ({ ...row }));
     const covers = date => date >= summary.from && date <= summary.through;
-    for (const claim of ledger.reimbursements) {
+    for (const claim of deductions) {
       if (claim.included && covers(claim.date)) {
         let left = claim.amount;
         for (const row of items) {
@@ -1508,6 +1537,8 @@ function openSpendingCalculation() {
   if (interval.cardOut) values.push(['减 · 日常消费卡转出', fmt(interval.cardOut)]);
   if (interval.advance) values.push(['减 · 垫付', fmt(interval.advance)]);
   if (interval.refunded) values.push(['加 · 报销到账', fmt(interval.refunded)]);
+  if (interval.refundReceived) values.push(['加 · 消费退款到账', fmt(interval.refundReceived)]);
+  if (interval.refundOffset) values.push(['减 · 原消费退款', fmt(interval.refundOffset)]);
   if (interval.selfPaid) values.push(['加 · 确认自付', fmt(interval.selfPaid)]);
   values.push(['本月实际支出', fmt(interval.spent)]);
   if (special) {
@@ -1940,15 +1971,13 @@ function mobileSpendingMetrics(month, points, ledger = data) {
   const monthly = monthlySpendingDisplay(month, ledger);
   const { interval } = monthly;
   const firstDay = month + '-01';
+  const routine = interval ? interval.spent - specialSum(firstDay, interval.date, ledger) : null;
   let projected = null;
-  if (interval && !duplicateClaimReceipts(ledger, firstDay, interval.date).length) {
-    const routine = interval.spent - specialSum(firstDay, interval.date, ledger);
-    if (routine >= 0) {
-      const monthDays = Number(monthEnd(month).slice(-2)), elapsed = Number(interval.date.slice(-2));
-      projected = Math.round(routine * monthDays / elapsed);
-    }
+  if (routine !== null && routine >= 0 && !duplicateClaimReceipts(ledger, firstDay, interval.date).length) {
+    const monthDays = Number(monthEnd(month).slice(-2)), elapsed = Number(interval.date.slice(-2));
+    projected = Math.round(routine * monthDays / elapsed);
   }
-  return { days, average, peak, monthly, projected };
+  return { days, average, peak, monthly, routine, projected };
 }
 
 function mobileSpendingDayLabel(point) {
@@ -3629,12 +3658,12 @@ function consumptionEvents(m,ledger,scope){
       events.push({date:transfer.date,amount:cents(transfer.amount),kind:transfer.to===scope?'transferIn':'transferOut',note:transfer.note});
     }
   }
-  if(!pocket)events.push(...claimEvents(ledger,m),...dailyCardTransfers(ledger,m));
+  if(!pocket)events.push(...refundEvents(ledger,m),...claimEvents(ledger,m),...dailyCardTransfers(ledger,m));
   return events;
 }
 
 function consumptionEventTotals(events,from,through){
-  const totals={income:0,transferIn:0,transferOut:0,advance:0,refunded:0,selfPaid:0,cardOut:0};
+  const totals={income:0,transferIn:0,transferOut:0,advance:0,refunded:0,selfPaid:0,cardOut:0,refundReceived:0,refundOffset:0};
   for(const entry of events){
     if(entry.date<from||entry.date>through)continue;
     totals[entry.kind]+=entry.amount;
@@ -3656,9 +3685,10 @@ function consumptionInterval(scope,events,startDate,startBalance,snapshot,manual
   const totals=consumptionEventTotals(events,startDate,snapshot.date);
   const funded=totals.income+totals.transferIn+extraIn,outgoing=manualOutgoing+totals.transferOut;
   const normalizedBalance=balance-(scope==='pocket'?snapshot.balances.accountTransferNet||0:0);
-  const {advance,refunded,selfPaid,cardOut}=totals;
-  const spent=startBalance+funded-normalizedBalance-advance+refunded+selfPaid-(scope==='pocket'?outgoing:cardOut);
-  return {startDate,date:snapshot.date,funded,outgoing,balance,spent,advance,refunded,selfPaid,cardOut};
+  const {advance,refunded,selfPaid,cardOut,refundReceived,refundOffset}=totals;
+  const spent=startBalance+funded-normalizedBalance-advance+refunded+selfPaid-(scope==='pocket'?outgoing:cardOut)
+    +refundReceived-refundOffset;
+  return {startDate,date:snapshot.date,funded,outgoing,balance,spent,advance,refunded,selfPaid,cardOut,refundReceived,refundOffset};
 }
 
 function consumptionMonthStats(m,ledger=data,scope='daily'){
@@ -4392,7 +4422,7 @@ function validateLedger(raw){
   }
   const unique=new Set();
   for(const x of d.monthBudgets)if(x.sourceId){const key=x.month+'|'+x.sourceId;if(unique.has(key))throw Error('同一月份的同一预算项目有重复调整，请核对。');unique.add(key);}
-  validateSpecialExpenses(d);validateClaims(d);validateFinanceExtensions(d);validateConsumptionLedger(d);validateHoldingAccounts(d);validateExpenseEntries(d);validateSpendingSummaries(d);validateSpendingSplits(d);validateSpendingPocketAssignments(d);validateIncomeCounting(d);validateFixedReceiptMonths(d);if(typeof validateDistributionMemos==='function')validateDistributionMemos(d);if(typeof validateDailyBalances==='function')validateDailyBalances(d);return d;
+  validateRefunds(d);validateSpecialExpenses(d);validateClaims(d);validateFinanceExtensions(d);validateConsumptionLedger(d);validateHoldingAccounts(d);validateExpenseEntries(d);validateSpendingSummaries(d);validateSpendingSplits(d);validateSpendingPocketAssignments(d);validateIncomeCounting(d);validateFixedReceiptMonths(d);if(typeof validateDistributionMemos==='function')validateDistributionMemos(d);if(typeof validateDailyBalances==='function')validateDailyBalances(d);return d;
 }
 let storageLoadFailed=false,data,originalLedgerText=null;
 try{originalLedgerText=localStorage.getItem(KEY);if(originalLedgerText&&!localStorage.getItem(KEY+'-before-v280'))localStorage.setItem(KEY+'-before-v280',originalLedgerText);if(originalLedgerText&&!localStorage.getItem(KEY+'-before-v272'))localStorage.setItem(KEY+'-before-v272',originalLedgerText);if(originalLedgerText&&!localStorage.getItem(KEY+'-before-v271'))localStorage.setItem(KEY+'-before-v271',originalLedgerText);data=originalLedgerText?validateLedger(JSON.parse(originalLedgerText)):validateLedger(initial);}catch{storageLoadFailed=true;data=validateLedger(initial);}

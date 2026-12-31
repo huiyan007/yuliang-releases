@@ -53,15 +53,13 @@ function mobileSpendingMetrics(month, points, ledger = data) {
   const monthly = monthlySpendingDisplay(month, ledger);
   const { interval } = monthly;
   const firstDay = month + '-01';
+  const routine = interval ? interval.spent - specialSum(firstDay, interval.date, ledger) : null;
   let projected = null;
-  if (interval && !duplicateClaimReceipts(ledger, firstDay, interval.date).length) {
-    const routine = interval.spent - specialSum(firstDay, interval.date, ledger);
-    if (routine >= 0) {
-      const monthDays = Number(monthEnd(month).slice(-2)), elapsed = Number(interval.date.slice(-2));
-      projected = Math.round(routine * monthDays / elapsed);
-    }
+  if (routine !== null && routine >= 0 && !duplicateClaimReceipts(ledger, firstDay, interval.date).length) {
+    const monthDays = Number(monthEnd(month).slice(-2)), elapsed = Number(interval.date.slice(-2));
+    projected = Math.round(routine * monthDays / elapsed);
   }
-  return { days, average, peak, monthly, projected };
+  return { days, average, peak, monthly, routine, projected };
 }
 
 function mobileSpendingDayLabel(point) {

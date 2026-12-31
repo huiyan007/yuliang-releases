@@ -5,7 +5,7 @@ $root=(Resolve-Path '../..').Path
 $tool="$root\.android-release-work"
 $sdk="$tool\platform\android-36\android.jar"
 $bt="$tool\build-tools\android-15"
-$dest="$root\三栏交付/v5.0.2"
+$dest="$root\三栏交付/v5.0.3"
 $stage=Join-Path $env:TEMP ("yl-preview-"+[guid]::NewGuid())
 $src='android/android/app/src/main'
 function Invoke-BuildStep { $command=$args[0]; $args=$args[1..($args.Count-1)]
@@ -25,14 +25,14 @@ Copy-Item "$src/java/*" "$stage/java" -Recurse
 Copy-Item $sdk "$stage/android.jar"
 $sdk="$stage/android.jar"
 Invoke-BuildStep "$bt/aapt2.exe" compile --dir "$stage/res" -o "$stage/res.zip"
-Invoke-BuildStep "$bt/aapt2.exe" link -o "$stage/base.apk" -I $sdk --manifest "$stage/AndroidManifest.xml" --java "$stage/java" --min-sdk-version 26 --target-sdk-version 36 --version-code 50002 --version-name 5.0.2 "$stage/res.zip"
+Invoke-BuildStep "$bt/aapt2.exe" link -o "$stage/base.apk" -I $sdk --manifest "$stage/AndroidManifest.xml" --java "$stage/java" --min-sdk-version 26 --target-sdk-version 36 --version-code 50003 --version-name 5.0.3 "$stage/res.zip"
 $files=(Get-ChildItem "$stage/java" -Filter *.java -Recurse).FullName
 Invoke-BuildStep "$JavaHome/bin/javac.exe" -encoding UTF-8 --release 8 -classpath $sdk -d "$stage/classes" @files
 Invoke-BuildStep "$JavaHome/bin/jar.exe" cf "$stage/code.jar" -C "$stage/classes" .
 Invoke-BuildStep "$JavaHome/bin/java.exe" -cp "$bt/lib/d8.jar" com.android.tools.r8.D8 --lib $sdk --min-api 26 --output "$stage/dex" "$stage/code.jar"
 Invoke-BuildStep "$JavaHome/bin/jar.exe" uf "$stage/base.apk" -C "$stage/dex" classes.dex -C "$stage" assets
 Invoke-BuildStep "$bt/zipalign.exe" -f 4 "$stage/base.apk" "$stage/test.apk"
-$apk="$dest/yuliang-android-v5.0.2-unsigned.apk"
+$apk="$dest/yuliang-android-v5.0.3-unsigned.apk"
  Invoke-BuildStep "$bt/zipalign.exe" -c 4 "$stage/test.apk"
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $zip=[IO.Compression.ZipFile]::OpenRead("$stage/test.apk")

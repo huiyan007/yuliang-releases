@@ -1,4 +1,6 @@
-# 余量 Android v5.0.2 · 三栏版
+# 余量 Android v5.0.3 · 三栏版
+
+消费退款沿用 Windows v3.2.14 的可选 `purchaseRefunds` 字段。共用计算在 `refunds.js`，登记入口位于「统计」页。
 
 账户、还款和余额录入使用本地 SVG。微信和支付宝来自 Simple Icons，银行与还款标志沿用 Windows 版的本地品牌资源。
 

@@ -37,6 +37,29 @@ section>h3{margin-bottom:6px}
 .quick.stack{display:block;padding:6px 16px}
 .stack button{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px}
 .stack b{text-align:right}
+.spending-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.spending-shortcuts button{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 8px;
+ padding:8px 12px;border-radius:14px;background:var(--card)}
+.spending-shortcuts b{font-size:.88rem;color:var(--ink);margin-left:auto}
+.spending-review{padding-block:0}
+.refund-list>.primary{margin:0 0 4px}
+.refund-list .switch{margin-top:6px}
+.refund-entry{padding:4px 0;border-top:1px solid var(--line)}
+.refund-entry .row{align-items:baseline;flex-wrap:wrap}
+.refund-entry .row>span{flex:1 1 8em}
+.refund-entry .row b{color:var(--green);flex:none;white-space:nowrap}
+.refund-date{display:inline-block;white-space:nowrap;margin-right:8px}
+.refund-actions{display:flex;gap:12px;justify-content:flex-end}
+.refund-actions button{padding-inline:8px}
+.refund-delete,#refund-error{color:var(--warn)}
+#refund-error:empty{display:none}
+#modal[data-editor=refund] form>.row{display:none}
+.refund-fields label input:not([type=checkbox]),.refund-fields label select{width:57%;min-width:0}
+.refund-fields .refund-check input{flex:none}
+.refund-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.refund-dates label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;border:0}
+.refund-fields .refund-dates input:not([type=checkbox]),.refund-fields .refund-dates select{width:100%;text-align:left}
+.refund-fields{padding-bottom:8px}
 .plot{display:flex;overflow-x:auto;align-items:end;scrollbar-width:thin;gap:2px;padding:10px 0}
 .plot button{flex:1 0 48px;font-size:.8rem;color:var(--muted)}
 .plot.short{margin-inline:-20px;gap:0}

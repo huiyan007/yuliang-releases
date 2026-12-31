@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),{chromium}=require('playwright'),{dest}=require('./trio-harness.cjs');
 const jar='D:/Programs/STM32CubeMX/jre/bin/jar.exe';
-const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.2.apk'));
+const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.3.apk'));
 const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'yl-verify-'));
 require('child_process').execFileSync(jar,['xf',apk,'assets/www'],{cwd:dir,windowsHide:true});
 
@@ -85,7 +85,16 @@ async function verifyBrandIcons(p) {
  await p.screenshot({path:dest+'/apk-browser.png'});
  await p.reload();assert.equal(await p.innerText('.hero strong'),'40.04');
  await verifyBrandIcons(p);
+ await p.locator('[data-go=back]').click();
+ await p.locator('#nav [data-go="tab:1"]').click();
+ await p.locator('.spending-shortcuts [data-go=refunds]').click();
+ await p.locator('[data-go=refund-new]').click();
+ await p.fill('input[name=amount]','3.01');
+ await p.click('#modalSubmit');
+ assert.equal(await p.evaluate(()=>data.purchaseRefunds[0].amount),301);
+ await p.reload();
+ assert.equal(await p.evaluate(()=>data.purchaseRefunds[0].amount),301);
  assert.deepEqual(errors,[]);
- console.log('PASS APK assets, isolated app origin, mocked native callbacks, daily entry, reload and cents');
+ console.log('PASS APK assets, isolated app origin, mocked native callbacks, daily balance and refund entry, reload and cents');
  }finally{await browser.close()}
 })();

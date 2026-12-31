@@ -52,11 +52,12 @@ function specialSum(from, through, ledger = data) {
 }
 
 function personalSpendingTable(summaries, ledger) {
-  if (!ledger.reimbursements?.length) return spendingTableData(summaries);
+  const deductions = [...(ledger.reimbursements || []), ...(ledger.purchaseRefunds || []).map(record => ({ ...record, payments: [] }))];
+  if (!deductions.length) return spendingTableData(summaries);
   const adjusted = summaries.map(summary => {
     const items = summary.items.map(row => ({ ...row }));
     const covers = date => date >= summary.from && date <= summary.through;
-    for (const claim of ledger.reimbursements) {
+    for (const claim of deductions) {
       if (claim.included && covers(claim.date)) {
         let left = claim.amount;
         for (const row of items) {
@@ -131,6 +132,8 @@ function openSpendingCalculation() {
   if (interval.cardOut) values.push(['减 · 日常消费卡转出', fmt(interval.cardOut)]);
   if (interval.advance) values.push(['减 · 垫付', fmt(interval.advance)]);
   if (interval.refunded) values.push(['加 · 报销到账', fmt(interval.refunded)]);
+  if (interval.refundReceived) values.push(['加 · 消费退款到账', fmt(interval.refundReceived)]);
+  if (interval.refundOffset) values.push(['减 · 原消费退款', fmt(interval.refundOffset)]);
   if (interval.selfPaid) values.push(['加 · 确认自付', fmt(interval.selfPaid)]);
   values.push(['本月实际支出', fmt(interval.spent)]);
   if (special) {
