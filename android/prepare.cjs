@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const root = __dirname;
 const web = path.join(root, 'android/www');
 const desktopRoot = path.resolve(process.argv[2] || path.join(root, '../../.android-release-work/windows-source-323/yuliang-source-v3.2.3-public/build'));
-const version = '5.0.3';
+const version = '5.0.4';
 const read = file => fs.readFileSync(file, 'utf8');
 const replace = (text, from, to) => {
   assert(text.includes(from), 'Missing integration point: ' + String(from).slice(0, 120));
@@ -181,7 +181,8 @@ app = app.replace(oldSpendingCalculation, () => ['refunds.js', 'spending-reconci
 
 const dailyBalanceChart = 'function spendingDailyBalanceBody(month){';
 app = replace(app, dailyBalanceChart,
-  read(path.join(root, 'daily-spending-view.js')).trimEnd() + '\n\n' + dailyBalanceChart);
+  ['daily-spending-view.js', 'mobile-insights.js'].map(file => read(path.join(root, file)).trimEnd()).join('\n\n') +
+  '\n\n' + dailyBalanceChart);
 app = replace(app, "  const balance=!view.pocket&&spendingAnalysisTab==='balance';",
   "  const balance=!view.pocket&&spendingAnalysisTab==='balance';\n  const daily=!view.pocket&&spendingAnalysisTab==='daily';");
 app = replace(app, "[['categories','花费构成'],['balance','余额走势']]",
@@ -212,6 +213,40 @@ app = replace(app, "  if(entry.kind==='transferIn')return '荷包转回';",
 const oldMonthlyDepositFlow = /function monthlyDepositFlow\(m=selectedMonth\(\),ledger=data\)\{[\s\S]*?(?=function depositWorkspace\()/;
 assert(oldMonthlyDepositFlow.test(app), 'Missing monthly deposit flow integration.');
 app = app.replace(oldMonthlyDepositFlow, () => read(path.join(root, 'transfer-accounting.js')).trimEnd() + '\n\n');
+app = replace(app, '  return states;\n}\n\nfunction accountNetSavings',
+  `  const card=dailySpendingCard(ledger);
+  if(card){
+    const linked=linkedCardBalance(card,ledger,through);
+    if(linked!==null){
+      const state=states.get(card);
+      state.balance=linked;
+      state.linkedDailyBalance=true;
+    }
+  }
+  return states;
+}
+
+function accountNetSavings`);
+app = replace(app, `function depositTotal(states=savingsSnapshot()){
+  let total=0;
+  for(const state of states.values()){
+    if(!state.included)continue;
+    const net=accountNetSavings(state);
+    if(net!==null&&net>=10000)total+=net;
+  }
+  return total/100;
+}`, `function countedSavingsCents(state){
+  const net=accountNetSavings(state);
+  return state.included&&net!==null&&net>=10000?net:0;
+}
+
+function depositTotal(states=savingsSnapshot()){
+  let total=0;
+  for(const state of states.values())total+=countedSavingsCents(state);
+  return total/100;
+}`);
+app = replace(app, 'function balanceFor(account,ledger=data){',
+  'function balanceFor(account,ledger=data){const linked=dailySpendingCard(ledger)===account?linkedCardBalance(account,ledger):null;if(linked!==null)return linked/100;');
 app = replace(app, '  validateFinanceExtensions(d);validateConsumptionLedger(d);',
   '  validateRefunds(d);validateSpecialExpenses(d);validateClaims(d);validateFinanceExtensions(d);validateConsumptionLedger(d);');
 app = replace(app, '  const {channels,values,totals,total}=spendingTableData(summaries);',

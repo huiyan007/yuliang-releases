@@ -8,6 +8,37 @@ function dailySpendingCard(ledger) {
   return legacy.length === 1 && legacy[0].dailySpendingCard !== false ? legacy[0] : null;
 }
 
+function dailyCardReading(ledger, through = localDay()) {
+  let latest = null;
+  function consider(date, value, rank) {
+    if (date && date <= through && Number.isSafeInteger(value) &&
+        (!latest || date > latest.date || (date === latest.date && rank > latest.rank))) {
+      latest = { date, value, rank };
+    }
+  }
+  for (const entry of ledger.dailyBalances || []) consider(entry.date, entry.channelCents?.bank, 1);
+  for (const month of ledger.consumptionMonths || []) {
+    if (month.opening?.bank != null) consider(month.month + '-01', cents(month.opening.bank), 0);
+    for (const checkpoint of [month.mid, month.end]) {
+      if (checkpoint?.balances?.bank != null) consider(checkpoint.date, cents(checkpoint.balances.bank), 2);
+    }
+  }
+  return latest;
+}
+
+function linkedCardBalance(account, ledger, through) {
+  const reading = dailyCardReading(ledger, through);
+  if (!reading || (account.balanceStartDate && reading.date < account.balanceStartDate)) return null;
+  let balance = reading.value;
+  for (const entry of ledger.depositEntries || []) {
+    if (!entry.voided && entry.accountId === account.id && (!through || entry.date <= through) &&
+        (entry.date > reading.date || (reading.rank === 0 && entry.date === reading.date))) {
+      balance += entry.direction * cents(entry.amount);
+    }
+  }
+  return balance;
+}
+
 function dailyCardTransfers(ledger, month) {
   const card = dailySpendingCard(ledger);
   if (!card?.id) return [];

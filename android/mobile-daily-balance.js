@@ -42,6 +42,15 @@ function openDailyBalanceLog(date) {
     <div id="dailyBalanceEditor"></div><p id="dailyBalanceError" role="alert"></p>`;
   const dateInput=fields.querySelector('#dailyBalanceDate'), editor=fields.querySelector('#dailyBalanceEditor');
   const error=fields.querySelector('#dailyBalanceError'), total=document.getElementById('dailyBalanceTotal');
+  const estimate=document.getElementById('dailySpendingEstimate');
+  function showEstimate(day, amount){
+    if(amount===null){estimate.textContent='填写后预估';return}
+    const point=mobileTrialSpending(day,amount);
+    if(point.opening===null){estimate.textContent=day.endsWith('-01')?'缺少月初余额':'缺少前日余额';return}
+    const value=money(point.rawSpent/100);
+    const notes=[point.formal?'按正式盘点':'',point.rawSpent<0?'请核对入账':'',point.duplicate?'请核对重复报销':''].filter(Boolean);
+    estimate.textContent=value+(notes.length?' · '+notes.join('、'):'');
+  }
   function showChannels(day,current,legacy=false){
     const prefill=!current && day===today && !dailyBalanceFor(day) && dailyBalanceFor(shiftDay(day,-1))?.channelCents;
     const values=current||prefill;
@@ -55,12 +64,12 @@ function openDailyBalanceLog(date) {
       const filled=inputs.filter(i=>i.value!=='');
       const submit=document.getElementById('modalSubmit');
       submit.disabled=true;
-      if(filled.length!==inputs.length){total.textContent='已填 '+filled.length+'/'+inputs.length;return}
+      if(filled.length!==inputs.length){total.textContent='已填 '+filled.length+'/'+inputs.length;showEstimate(day,null);return}
       try{
         const sum=filled.reduce((n,i)=>n+cents(readMoney(i.value)),0);
         if(sum>cents(consumptionMoneyLimit)||!filled.every(i=>i.validity.valid))throw Error();
-        total.textContent=money(sum/100);submit.disabled=false;
-      }catch{total.textContent='请核对金额'}
+        total.textContent=money(sum/100);showEstimate(day,sum);submit.disabled=false;
+      }catch{total.textContent='请核对金额';showEstimate(day,null)}
     }
     inputs.forEach((input,index)=>{
       const next=inputs[index+1];
@@ -75,7 +84,7 @@ function openDailyBalanceLog(date) {
   function refresh(){
     error.textContent='';editor.replaceChildren();
     const day=dateInput.value;
-    if(!validDate(day)||day>today){total.textContent='日期无效';document.getElementById('modalSubmit').disabled=true;return}
+    if(!validDate(day)||day>today){total.textContent='日期无效';showEstimate(day,null);document.getElementById('modalSubmit').disabled=true;return}
     const old=dailyBalanceFor(day);
     if(old&&!old.channelCents)showChannels(day,{total:old.amountCents},true);
     else showChannels(day,old?.channelCents);

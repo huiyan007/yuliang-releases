@@ -9,12 +9,34 @@ function mobileSpendingReference(month, ledger) {
   return values.every(Number.isSafeInteger) ? values.reduce((total, amount) => total + amount, 0) : null;
 }
 
+function mobileCheckpointBalance(date, record) {
+  const checkpoint = [record.end, record.mid].find(row => row?.date === date);
+  return consumptionBalanceTotal(checkpoint?.balances, 'daily');
+}
+
+function mobileClosingBalance(date, record, ledger) {
+  return mobileCheckpointBalance(date, record) ?? dailyBalanceFor(date, ledger)?.amountCents ?? null;
+}
+
+function mobileSpendingPoint(date, end, stats, events, ledger) {
+  const opening = date.endsWith('-01') ? stats.openingTotal : mobileClosingBalance(shiftDay(date, -1), stats.record, ledger);
+  const interval = end === null ? null : consumptionInterval('daily', events, date, opening,
+    { date, balances: { total: end / 100 } }, 0, 0);
+  const rawSpent = interval ? interval.spent - specialSum(date, date, ledger) : null;
+  const duplicate = duplicateClaimReceipts(ledger, date, date).length > 0;
+  const review = duplicate || (rawSpent !== null && rawSpent < 0);
+  return { date, opening, end, rawSpent, duplicate, review, spent: review ? null : rawSpent };
+}
+
+function mobileCumulativeInterval(date, end, stats, events) {
+  if (end === null || stats.openingTotal === null) return null;
+  const first = stats.month + '-01';
+  return [stats.full, stats.first, stats.latest].find(item => item?.date === date && item.startDate === first)
+    ?? consumptionInterval('daily', events, first, stats.openingTotal, { date, balances: { total: end / 100 } }, 0, 0);
+}
+
 function mobileDailySpendingSeries(through, range, ledger = data) {
   let stats, events, budget, days;
-  function closing(date) {
-    const checkpoint = [stats.record.end, stats.record.mid].find(row => row?.date === date);
-    return consumptionBalanceTotal(checkpoint?.balances, 'daily') ?? dailyBalanceFor(date, ledger)?.amountCents ?? null;
-  }
   return Array.from({ length: range }, (_, i) => {
     const date = shiftDay(through, i - range + 1);
     const month = date.slice(0, 7);
@@ -24,24 +46,19 @@ function mobileDailySpendingSeries(through, range, ledger = data) {
       budget = mobileSpendingReference(month, ledger);
       days = Number(monthEnd(month).slice(-2));
     }
-    const opening = date.endsWith('-01') ? stats.openingTotal : closing(shiftDay(date, -1));
-    const end = closing(date);
-    const interval = end === null ? null : consumptionInterval('daily', events, date, opening,
-      { date, balances: { total: end / 100 } }, 0, 0);
-    const spent = interval ? interval.spent - specialSum(date, date, ledger) : null;
-    const review = duplicateClaimReceipts(ledger, date, date).length > 0 || (spent !== null && spent < 0);
+    const end = mobileClosingBalance(date, stats.record, ledger);
+    const point = mobileSpendingPoint(date, end, stats, events, ledger);
     const dailyReference = budget === null ? null : budget / days;
     const daysLeft = days - Number(date.slice(-2));
     let allowance = null;
-    if (daysLeft && budget !== null && end !== null && stats.openingTotal !== null && !review) {
+    if (daysLeft && budget !== null && !point.review) {
       const firstDay = month + '-01';
-      const cumulative = [stats.full, stats.first, stats.latest].find(item => item?.date === date && item.startDate === firstDay)
-        ?? consumptionInterval('daily', events, firstDay, stats.openingTotal, { date, balances: { total: end / 100 } }, 0, 0);
+      const cumulative = mobileCumulativeInterval(date, end, stats, events);
       if (cumulative?.spent >= 0 && !duplicateClaimReceipts(ledger, firstDay, date).length) {
         allowance = (budget - cumulative.spent + specialSum(firstDay, date, ledger)) / daysLeft;
       }
     }
-    return { date, opening, end, dailyReference, allowance, spent: review ? null : spent, review };
+    return { ...point, dailyReference, allowance };
   });
 }
 

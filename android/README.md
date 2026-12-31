@@ -1,4 +1,6 @@
-# 余量 Android v5.0.3 · 三栏版
+# 余量 Android v5.0.4 · 三栏版
+
+财务数据检查、累计消费和净存款归因参考 Windows v3.2.15，计算入口在 `mobile-insights.js`。
 
 消费退款沿用 Windows v3.2.14 的可选 `purchaseRefunds` 字段。共用计算在 `refunds.js`，登记入口位于「统计」页。
 

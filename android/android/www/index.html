@@ -5,7 +5,10 @@
 <input hidden type="month" id="month"><span id="syncBadge" hidden></span>
 <dialog id="modal" aria-labelledby="formTitle"><form id="form">
 <header><h2 id="formTitle"></h2><button type="button" id="cancelEntry" onclick="modal.close()">取消</button></header>
-<div id="fields"></div><div class="row"><span>余额合计</span><strong id="dailyBalanceTotal" aria-live="polite"></strong></div>
+<div id="fields"></div><div class="balance-footer">
+<div><span>余额合计</span><strong id="dailyBalanceTotal" aria-live="polite"></strong></div>
+<div><span>预计当日花费</span><strong id="dailySpendingEstimate" aria-live="polite"></strong></div>
+</div>
 <button type="submit" id="modalSubmit" class="primary">保存余额</button></form></dialog>
 <dialog id="accountSheet" aria-labelledby="accountTitle"></dialog>
 <dialog id="syncModal" aria-labelledby="syncHeading"><h3 id="syncHeading"></h3><div id="syncMessage"></div><div id="syncActions"></div></dialog>
@@ -26,7 +29,7 @@ function finishChartPointer(event, hide) {
     if (chart.isConnected) hide();
   }, 900));
 }
-const APP_VERSION="5.0.3";
+const APP_VERSION="5.0.4";
 function settingsWorkspace(){
   const backups=[
     [BEFORE_UPDATE,'2.5','exportBeforeUpdate'],
@@ -1170,6 +1173,15 @@ function openDailyBalanceLog(date) {
     <div id="dailyBalanceEditor"></div><p id="dailyBalanceError" role="alert"></p>`;
   const dateInput=fields.querySelector('#dailyBalanceDate'), editor=fields.querySelector('#dailyBalanceEditor');
   const error=fields.querySelector('#dailyBalanceError'), total=document.getElementById('dailyBalanceTotal');
+  const estimate=document.getElementById('dailySpendingEstimate');
+  function showEstimate(day, amount){
+    if(amount===null){estimate.textContent='填写后预估';return}
+    const point=mobileTrialSpending(day,amount);
+    if(point.opening===null){estimate.textContent=day.endsWith('-01')?'缺少月初余额':'缺少前日余额';return}
+    const value=money(point.rawSpent/100);
+    const notes=[point.formal?'按正式盘点':'',point.rawSpent<0?'请核对入账':'',point.duplicate?'请核对重复报销':''].filter(Boolean);
+    estimate.textContent=value+(notes.length?' · '+notes.join('、'):'');
+  }
   function showChannels(day,current,legacy=false){
     const prefill=!current && day===today && !dailyBalanceFor(day) && dailyBalanceFor(shiftDay(day,-1))?.channelCents;
     const values=current||prefill;
@@ -1183,12 +1195,12 @@ function openDailyBalanceLog(date) {
       const filled=inputs.filter(i=>i.value!=='');
       const submit=document.getElementById('modalSubmit');
       submit.disabled=true;
-      if(filled.length!==inputs.length){total.textContent='已填 '+filled.length+'/'+inputs.length;return}
+      if(filled.length!==inputs.length){total.textContent='已填 '+filled.length+'/'+inputs.length;showEstimate(day,null);return}
       try{
         const sum=filled.reduce((n,i)=>n+cents(readMoney(i.value)),0);
         if(sum>cents(consumptionMoneyLimit)||!filled.every(i=>i.validity.valid))throw Error();
-        total.textContent=money(sum/100);submit.disabled=false;
-      }catch{total.textContent='请核对金额'}
+        total.textContent=money(sum/100);showEstimate(day,sum);submit.disabled=false;
+      }catch{total.textContent='请核对金额';showEstimate(day,null)}
     }
     inputs.forEach((input,index)=>{
       const next=inputs[index+1];
@@ -1203,7 +1215,7 @@ function openDailyBalanceLog(date) {
   function refresh(){
     error.textContent='';editor.replaceChildren();
     const day=dateInput.value;
-    if(!validDate(day)||day>today){total.textContent='日期无效';document.getElementById('modalSubmit').disabled=true;return}
+    if(!validDate(day)||day>today){total.textContent='日期无效';showEstimate(day,null);document.getElementById('modalSubmit').disabled=true;return}
     const old=dailyBalanceFor(day);
     if(old&&!old.channelCents)showChannels(day,{total:old.amountCents},true);
     else showChannels(day,old?.channelCents);
@@ -1927,12 +1939,34 @@ function mobileSpendingReference(month, ledger) {
   return values.every(Number.isSafeInteger) ? values.reduce((total, amount) => total + amount, 0) : null;
 }
 
+function mobileCheckpointBalance(date, record) {
+  const checkpoint = [record.end, record.mid].find(row => row?.date === date);
+  return consumptionBalanceTotal(checkpoint?.balances, 'daily');
+}
+
+function mobileClosingBalance(date, record, ledger) {
+  return mobileCheckpointBalance(date, record) ?? dailyBalanceFor(date, ledger)?.amountCents ?? null;
+}
+
+function mobileSpendingPoint(date, end, stats, events, ledger) {
+  const opening = date.endsWith('-01') ? stats.openingTotal : mobileClosingBalance(shiftDay(date, -1), stats.record, ledger);
+  const interval = end === null ? null : consumptionInterval('daily', events, date, opening,
+    { date, balances: { total: end / 100 } }, 0, 0);
+  const rawSpent = interval ? interval.spent - specialSum(date, date, ledger) : null;
+  const duplicate = duplicateClaimReceipts(ledger, date, date).length > 0;
+  const review = duplicate || (rawSpent !== null && rawSpent < 0);
+  return { date, opening, end, rawSpent, duplicate, review, spent: review ? null : rawSpent };
+}
+
+function mobileCumulativeInterval(date, end, stats, events) {
+  if (end === null || stats.openingTotal === null) return null;
+  const first = stats.month + '-01';
+  return [stats.full, stats.first, stats.latest].find(item => item?.date === date && item.startDate === first)
+    ?? consumptionInterval('daily', events, first, stats.openingTotal, { date, balances: { total: end / 100 } }, 0, 0);
+}
+
 function mobileDailySpendingSeries(through, range, ledger = data) {
   let stats, events, budget, days;
-  function closing(date) {
-    const checkpoint = [stats.record.end, stats.record.mid].find(row => row?.date === date);
-    return consumptionBalanceTotal(checkpoint?.balances, 'daily') ?? dailyBalanceFor(date, ledger)?.amountCents ?? null;
-  }
   return Array.from({ length: range }, (_, i) => {
     const date = shiftDay(through, i - range + 1);
     const month = date.slice(0, 7);
@@ -1942,24 +1976,19 @@ function mobileDailySpendingSeries(through, range, ledger = data) {
       budget = mobileSpendingReference(month, ledger);
       days = Number(monthEnd(month).slice(-2));
     }
-    const opening = date.endsWith('-01') ? stats.openingTotal : closing(shiftDay(date, -1));
-    const end = closing(date);
-    const interval = end === null ? null : consumptionInterval('daily', events, date, opening,
-      { date, balances: { total: end / 100 } }, 0, 0);
-    const spent = interval ? interval.spent - specialSum(date, date, ledger) : null;
-    const review = duplicateClaimReceipts(ledger, date, date).length > 0 || (spent !== null && spent < 0);
+    const end = mobileClosingBalance(date, stats.record, ledger);
+    const point = mobileSpendingPoint(date, end, stats, events, ledger);
     const dailyReference = budget === null ? null : budget / days;
     const daysLeft = days - Number(date.slice(-2));
     let allowance = null;
-    if (daysLeft && budget !== null && end !== null && stats.openingTotal !== null && !review) {
+    if (daysLeft && budget !== null && !point.review) {
       const firstDay = month + '-01';
-      const cumulative = [stats.full, stats.first, stats.latest].find(item => item?.date === date && item.startDate === firstDay)
-        ?? consumptionInterval('daily', events, firstDay, stats.openingTotal, { date, balances: { total: end / 100 } }, 0, 0);
+      const cumulative = mobileCumulativeInterval(date, end, stats, events);
       if (cumulative?.spent >= 0 && !duplicateClaimReceipts(ledger, firstDay, date).length) {
         allowance = (budget - cumulative.spent + specialSum(firstDay, date, ledger)) / daysLeft;
       }
     }
-    return { date, opening, end, dailyReference, allowance, spent: review ? null : spent, review };
+    return { ...point, dailyReference, allowance };
   });
 }
 
@@ -2035,6 +2064,116 @@ function mobileDailySpendingBody(month) {
       <button type="button" onclick="openDailyBalanceLog(this.closest('.mobile-daily-spending').querySelector('select').value)">录入余额</button>
     </div>
   </div>`;
+}
+
+function mobileTrialSpending(date, draftBalance, ledger = data) {
+  const month = date.slice(0, 7);
+  const stats = consumptionMonthStats(month, ledger, 'daily');
+  const formal = mobileCheckpointBalance(date, stats.record);
+  const point = mobileSpendingPoint(date, formal ?? draftBalance, stats, consumptionEvents(month, ledger, 'daily'), ledger);
+  return { ...point, formal: formal !== null };
+}
+
+function mobileMonthProgress(month, ledger = data, today = localDay()) {
+  const first = month + '-01', end = monthEnd(month), days = Number(end.slice(-2));
+  const through = end < today ? end : today;
+  const budget = mobileSpendingReference(month, ledger);
+  const stats = consumptionMonthStats(month, ledger, 'daily');
+  const events = consumptionEvents(month, ledger, 'daily');
+  let lastObserved = '';
+  const points = Array.from({ length: days }, (_, i) => {
+    const date = dateInMonth(month, i + 1);
+    const reference = budget === null ? null : Math.round(budget * (i + 1) / days);
+    let actual = null;
+    if (date <= through) {
+      const closing = mobileClosingBalance(date, stats.record, ledger);
+      if (closing !== null) lastObserved = date;
+      const interval = mobileCumulativeInterval(date, closing, stats, events);
+      if (interval && !duplicateClaimReceipts(ledger, first, date).length) {
+        const routine = interval.spent - specialSum(first, date, ledger);
+        // Carry the authoritative month-end result even when it needs review.
+        if (routine >= 0 || (date === end && stats.full)) actual = routine;
+      }
+    }
+    return { date, actual, reference };
+  });
+  const latest = points.findLast(point => point.actual !== null) ?? null;
+  const settled = !!stats.full && end <= through;
+  const projected = !settled && latest?.date === lastObserved && latest.date !== end
+    ? Math.round(latest.actual * days / Number(latest.date.slice(-2))) : null;
+  return { points, latest, settled, projected, budget };
+}
+
+function mobileLedgerReview(month, ledger = data, today = localDay()) {
+  const first = month + '-01', end = monthEnd(month), through = end < today ? end : today;
+  const issues = [];
+  if (first > through) return issues;
+  const add = (date, kind, description, position, difference = null) => issues.push({ date, kind, description, position, difference });
+  const points = mobileDailySpendingSeries(through, Number(through.slice(-2)), ledger);
+  if (points[0].opening === null) add(first, 'opening', '缺少月初余额', 'Windows · 支出 → 月初余额');
+  for (const point of points) {
+    if (point.duplicate) add(point.date, 'claim-income', '报销到账可能重复登记为收入', '收入与报销记录');
+    if (point.rawSpent < 0) add(point.date, 'negative', '日常花费出现负差额', '每日余额、退款与拨入', point.rawSpent);
+    if (point.end === null && point.date < today) add(point.date, 'balance', '缺少每日余额实录', '首页 → 每日余额记录');
+  }
+  const seen = new Set();
+  for (const refund of ledger.purchaseRefunds || []) {
+    if (!refund.date.startsWith(month) && !refund.received.startsWith(month)) continue;
+    const key = JSON.stringify([refund.date, refund.received, refund.amount, refund.channel, refund.category]);
+    if (seen.has(key)) add(refund.received, 'refund-duplicate', '退款日期、金额、渠道和分类相同', '统计 → 消费退款');
+    seen.add(key);
+    if ((ledger.reimbursements || []).some(claim => claim.payments.some(payment =>
+      payment.date === refund.received && payment.amount === refund.amount && payment.channel !== 'self'))) {
+      add(refund.received, 'refund-claim', '退款与报销同日同额', '消费退款与报销记录');
+    }
+    if ((ledger.specialExpenses || []).some(expense =>
+      expense.date === refund.date && expense.category === refund.category && expense.amount === refund.amount)) {
+      add(refund.date, 'refund-special', '退款与特殊支出同日同类同额', '统计 → 特殊支出、消费退款');
+    }
+  }
+  return issues.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function mobileSavingsHistory(month, mode, ledger = data, today = localDay()) {
+  const cutoff = m => m === today.slice(0, 7) ? today : monthEnd(m);
+  const last = cutoff(month);
+  const dates = mode === 'day'
+    ? Array.from({ length: Number(last.slice(-2)) }, (_, i) => dateInMonth(month, i + 1))
+    : months(String(Number(month.slice(0, 4)) - 1) + month.slice(4), 13).slice(1).map(cutoff);
+  return dates.map(date => {
+    const states = savingsSnapshot(ledger, date);
+    const known = [...states.values()].some(state => state.balance !== null);
+    return { date, value: known ? cents(depositTotal(states)) : null };
+  });
+}
+
+function mobileSavingsChange(date, mode, ledger = data) {
+  const from = mode === 'day' ? date : date.slice(0, 7) + '-01';
+  const before = savingsSnapshot(ledger, shiftDay(from, -1)), after = savingsSnapshot(ledger, date);
+  const within = entry => entry.date >= from && entry.date <= date;
+  const movements = (ledger.depositEntries || []).filter(entry => !entry.voided && within(entry));
+  const reserves = repaymentReservationEvents(ledger).filter(within);
+  const accounts = ledger.deposits.map(account => {
+    const start = before.get(account), end = after.get(account);
+    const opening = countedSavingsCents(start), closing = countedSavingsCents(end);
+    const entries = movements.filter(entry => entry.accountId === account.id);
+    const initial = start.balance === null && end.balance !== null &&
+      account.balanceStartDate >= from && account.balanceStartDate <= date;
+    const reasons = [];
+    if (start.included !== end.included) reasons.push(end.included ? '开始计入总存款' : '停止计入总存款');
+    if (initial) reasons.push('初始余额');
+    if (start.reserved !== end.reserved) reasons.push('还款预留变化');
+    if ((start.linkedDailyBalance || end.linkedDailyBalance) && start.balance !== end.balance) reasons.push('关联日常消费卡余额');
+    const underThreshold = [start, end].some(state => state.included && state.balance !== null && accountNetSavings(state) < 10000) ||
+      (initial && end.included && account.amount !== null && cents(account.amount) < 10000);
+    if (underThreshold &&
+        (start.balance !== end.balance || start.reserved !== end.reserved || start.included !== end.included)) {
+      reasons.push('单账户净额不足 100 元时不计入');
+    }
+    return { account, opening, closing, change: closing - opening, reasons, entries };
+  });
+  const opening = cents(depositTotal(before)), closing = cents(depositTotal(after));
+  return { from, date, opening, closing, change: closing - opening, accounts, movements, reserves };
 }
 
 function spendingDailyBalanceBody(month){
@@ -4356,6 +4495,15 @@ function savingsSnapshot(ledger=data,through){
     }
     account.balance+=event.direction*amount;
   }
+  const card=dailySpendingCard(ledger);
+  if(card){
+    const linked=linkedCardBalance(card,ledger,through);
+    if(linked!==null){
+      const state=states.get(card);
+      state.balance=linked;
+      state.linkedDailyBalance=true;
+    }
+  }
   return states;
 }
 
@@ -4364,13 +4512,14 @@ function accountNetSavings(state){
   return Math.max(0,state.balance-state.reserved);
 }
 
+function countedSavingsCents(state){
+  const net=accountNetSavings(state);
+  return state.included&&net!==null&&net>=10000?net:0;
+}
+
 function depositTotal(states=savingsSnapshot()){
   let total=0;
-  for(const state of states.values()){
-    if(!state.included)continue;
-    const net=accountNetSavings(state);
-    if(net!==null&&net>=10000)total+=net;
-  }
+  for(const state of states.values())total+=countedSavingsCents(state);
   return total/100;
 }
 
@@ -4612,7 +4761,7 @@ function planAllocations(sourceId){return data.budgets.filter(x=>x.incomeId===so
 function localDay(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function cents(value){return Math.round(Number(value)*100);}
 function readMoney(value,allowZero=true){if(value===''||value===null||value===undefined||!Number.isFinite(Number(value))||Number(value)<0||(!allowZero&&Number(value)===0))throw Error('请填写有效金额。');const result=cents(value);if(Math.abs(Number(value)*100-result)>0.00001)throw Error('金额最多保留两位小数。');return result/100;}
-function balanceFor(account,ledger=data){if(account.amount===null)return null;const movements=(ledger.depositEntries||[]).filter(x=>x.accountId===account.id&&!x.voided);return (cents(account.amount)+movements.reduce((s,x)=>s+x.direction*cents(x.amount),0))/100;}
+function balanceFor(account,ledger=data){const linked=dailySpendingCard(ledger)===account?linkedCardBalance(account,ledger):null;if(linked!==null)return linked/100;if(account.amount===null)return null;const movements=(ledger.depositEntries||[]).filter(x=>x.accountId===account.id&&!x.voided);return (cents(account.amount)+movements.reduce((s,x)=>s+x.direction*cents(x.amount),0))/100;}
 function validateFinanceExtensionsBase(d){
  const accounts=new Map(d.deposits.map(x=>[x.id,x]));
  const accountIds=d.deposits.filter(x=>x.id).map(x=>x.id),actualIds=d.incomeReceipts.filter(x=>x.id).map(x=>x.id);if(new Set(accountIds).size!==accountIds.length||new Set(actualIds).size!==actualIds.length)throw Error('账户或到账记录编号重复。');
@@ -5468,6 +5617,37 @@ function dailySpendingCard(ledger) {
     /^(?:中国农业银行|农业银行|农行|ABC\b)/i.test(account.name.trim()) &&
     !account.customPurpose && !isRepaymentOnlyAccount(account));
   return legacy.length === 1 && legacy[0].dailySpendingCard !== false ? legacy[0] : null;
+}
+
+function dailyCardReading(ledger, through = localDay()) {
+  let latest = null;
+  function consider(date, value, rank) {
+    if (date && date <= through && Number.isSafeInteger(value) &&
+        (!latest || date > latest.date || (date === latest.date && rank > latest.rank))) {
+      latest = { date, value, rank };
+    }
+  }
+  for (const entry of ledger.dailyBalances || []) consider(entry.date, entry.channelCents?.bank, 1);
+  for (const month of ledger.consumptionMonths || []) {
+    if (month.opening?.bank != null) consider(month.month + '-01', cents(month.opening.bank), 0);
+    for (const checkpoint of [month.mid, month.end]) {
+      if (checkpoint?.balances?.bank != null) consider(checkpoint.date, cents(checkpoint.balances.bank), 2);
+    }
+  }
+  return latest;
+}
+
+function linkedCardBalance(account, ledger, through) {
+  const reading = dailyCardReading(ledger, through);
+  if (!reading || (account.balanceStartDate && reading.date < account.balanceStartDate)) return null;
+  let balance = reading.value;
+  for (const entry of ledger.depositEntries || []) {
+    if (!entry.voided && entry.accountId === account.id && (!through || entry.date <= through) &&
+        (entry.date > reading.date || (reading.rank === 0 && entry.date === reading.date))) {
+      balance += entry.direction * cents(entry.amount);
+    }
+  }
+  return balance;
 }
 
 function dailyCardTransfers(ledger, month) {

@@ -378,7 +378,7 @@ function testDailySpendingParity(android, desktop) {
   assert.equal(actual.at(-7).dailyReference, categories.length * 200);
   if (desktop.run("typeof dailySpendingSeries === 'function'")) {
     const expected = JSON.parse(desktop.run(`JSON.stringify(dailySpendingSeries('2027-01-07', 30, ${testLedger}).map(row => ({
-      date: row.hint, opening: row.opening, end: row.balance, dailyReference: row.fixed,
+      date: row.hint, opening: row.opening, end: row.balance, rawSpent: row.interval?.spent??null, duplicate: row.duplicate, dailyReference: row.fixed,
       allowance: row.allowance, spent: row.value, review: row.review,
     })))`));
     assert.deepEqual(actual, expected);

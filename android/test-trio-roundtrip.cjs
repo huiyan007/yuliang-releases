@@ -62,7 +62,7 @@ test(async function roundtrip({p,go,assert,snap}){
    await snap('accountHistory');await p.evaluate(()=>mobileBack());
    assert.equal(await p.inputValue('#period'),'2026-11');
   }
-  assert.equal(await p.locator('main button:not([data-go=back]):not(.account),main input:not([type=month])').count(),0);
+  assert.equal(await p.locator('main button:not([data-go=back]):not(.account):not([data-go^="savings-"]),main input:not([type=month])').count(),0);
   await p.evaluate(()=>{edit('debts');openReceiptEditor();openAccountMovement();saveDebtPayment(0);toggleDebtPaid(0);page=6;render();while(document.querySelector("details[open]"))mobileBack();mobileBack()});
   const after=await audit();assert.deepEqual(after,before);
   report.readonly.push({view:i,before,after});

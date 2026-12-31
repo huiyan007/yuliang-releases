@@ -5,7 +5,7 @@ const { test } = require('./trio-harness.cjs');
 
 const desktop = boot({}, readDesktopSource());
 const android = boot();
-assert.equal(desktop.run('APP_VERSION'), '3.2.14');
+assert.match(desktop.run('APP_VERSION'), /^3\.2\.(14|15)$/);
 const json = (app, expression) => JSON.parse(app.run(`JSON.stringify(${expression})`));
 const keys = json(desktop, 'Object.keys(expenseCategories)');
 assert.deepEqual(json(android, 'Object.keys(expenseCategories)'), keys);

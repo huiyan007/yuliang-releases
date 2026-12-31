@@ -5,7 +5,10 @@
 <input hidden type="month" id="month"><span id="syncBadge" hidden></span>
 <dialog id="modal" aria-labelledby="formTitle"><form id="form">
 <header><h2 id="formTitle"></h2><button type="button" id="cancelEntry" onclick="modal.close()">取消</button></header>
-<div id="fields"></div><div class="row"><span>余额合计</span><strong id="dailyBalanceTotal" aria-live="polite"></strong></div>
+<div id="fields"></div><div class="balance-footer">
+<div><span>余额合计</span><strong id="dailyBalanceTotal" aria-live="polite"></strong></div>
+<div><span>预计当日花费</span><strong id="dailySpendingEstimate" aria-live="polite"></strong></div>
+</div>
 <button type="submit" id="modalSubmit" class="primary">保存余额</button></form></dialog>
 <dialog id="accountSheet" aria-labelledby="accountTitle"></dialog>
 <dialog id="syncModal" aria-labelledby="syncHeading"><h3 id="syncHeading"></h3><div id="syncMessage"></div><div id="syncActions"></div></dialog>

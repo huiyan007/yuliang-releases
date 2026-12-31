@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),{chromium}=require('playwright'),{dest}=require('./trio-harness.cjs');
 const jar='D:/Programs/STM32CubeMX/jre/bin/jar.exe';
-const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.3.apk'));
+const apk=path.resolve(process.argv[2] || path.join(dest,'yuliang-android-v5.0.4.apk'));
 const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'yl-verify-'));
 require('child_process').execFileSync(jar,['xf',apk,'assets/www'],{cwd:dir,windowsHide:true});
 
@@ -68,6 +68,7 @@ async function verifyBrandIcons(p) {
  await p.goto('https://app.yuliang.local/index.html');
  assert.deepEqual(await p.locator('nav button').allTextContents(),['首页','统计','我的']);
  await p.click('.lead .primary',{timeout:2500});
+ assert.equal(await p.innerText('#dailySpendingEstimate'),'填写后预估');
  assert.deepEqual(await p.evaluate(()=>[...fields.querySelectorAll('img')].map(i=>!!i.naturalWidth)),[true,true,true]);
  assert(await p.evaluate(()=>window.editorOpen));
  assert(await p.evaluate(()=>!fields.querySelector('input[type=text]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))));
@@ -94,7 +95,16 @@ async function verifyBrandIcons(p) {
  assert.equal(await p.evaluate(()=>data.purchaseRefunds[0].amount),301);
  await p.reload();
  assert.equal(await p.evaluate(()=>data.purchaseRefunds[0].amount),301);
+ await p.locator('#nav [data-go="tab:1"]').click();
+ await p.locator('[data-go="analysis:progress"]').click();
+ await p.locator('[data-go="data-check"]').click();
+ assert.equal(await p.locator('main h2').innerText(),'数据检查');
+ await p.locator('[data-go=back]').click();
+ await p.locator('#nav [data-go="tab:0"]').click();
+ await p.locator('[data-go="view:1"]').click();
+ await p.locator('[data-go="savings-point:2026-12-18"]').click();
+ assert.equal(await p.locator('main h2').innerText(),'净存款变化');
  assert.deepEqual(errors,[]);
- console.log('PASS APK assets, isolated app origin, mocked native callbacks, daily balance and refund entry, reload and cents');
+ console.log('PASS APK assets, mocked native callbacks, draft estimate, refund entry, data check, savings attribution and reload');
  }finally{await browser.close()}
 })();
